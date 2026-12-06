@@ -63,6 +63,30 @@ namespace Durnius.Web.Migrations
                     b.ToTable("MatchParticipants");
                 });
 
+            modelBuilder.Entity("Durnius.Web.Data.Skin", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("Price")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Skins", t =>
+                        {
+                            t.HasCheckConstraint("CK_Skins_Price", "\"Price\" >= 0");
+                        });
+                });
+
             modelBuilder.Entity("Durnius.Web.Data.User", b =>
                 {
                     b.Property<int>("Id")
@@ -70,6 +94,9 @@ namespace Durnius.Web.Migrations
                         .HasColumnType("integer");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("CurrentSkinId")
+                        .HasColumnType("integer");
 
                     b.Property<int>("Gold")
                         .HasColumnType("integer");
@@ -86,10 +113,32 @@ namespace Durnius.Web.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CurrentSkinId");
+
                     b.HasIndex("Username")
                         .IsUnique();
 
                     b.ToTable("Users");
+                });
+
+            modelBuilder.Entity("Durnius.Web.Data.UserSkin", b =>
+                {
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SkinId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("BoughtTime")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.HasKey("UserId", "SkinId");
+
+                    b.HasIndex("SkinId");
+
+                    b.ToTable("UserSkins");
                 });
 
             modelBuilder.Entity("Durnius.Web.Data.MatchParticipant", b =>
@@ -111,6 +160,35 @@ namespace Durnius.Web.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Durnius.Web.Data.User", b =>
+                {
+                    b.HasOne("Durnius.Web.Data.Skin", "CurrentSkin")
+                        .WithMany()
+                        .HasForeignKey("CurrentSkinId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("CurrentSkin");
+                });
+
+            modelBuilder.Entity("Durnius.Web.Data.UserSkin", b =>
+                {
+                    b.HasOne("Durnius.Web.Data.Skin", "Skin")
+                        .WithMany()
+                        .HasForeignKey("SkinId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Durnius.Web.Data.User", "User")
+                        .WithMany("OwnedSkins")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Skin");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Durnius.Web.Data.MatchHistory", b =>
                 {
                     b.Navigation("Participants");
@@ -119,6 +197,8 @@ namespace Durnius.Web.Migrations
             modelBuilder.Entity("Durnius.Web.Data.User", b =>
                 {
                     b.Navigation("MatchParticipations");
+
+                    b.Navigation("OwnedSkins");
                 });
 #pragma warning restore 612, 618
         }
