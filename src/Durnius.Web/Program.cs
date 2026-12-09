@@ -2,6 +2,7 @@ using Durnius.Web.Data;
 using Durnius.Web.Features.Account;
 using Durnius.Web.Features.Leaderboard;
 using Durnius.Web.Features.Multiplayer;
+using Durnius.Web.Features.Skins;
 using Microsoft.EntityFrameworkCore;
 
 const string DevClientOrigin = "http://localhost:5173";
@@ -17,7 +18,8 @@ builder.Services
     .AddJwtAuthentication(builder.Configuration)
     .AddAccountServices()
     .AddLeaderboard()
-    .AddMultiplayer();
+    .AddMultiplayer()
+    .AddSkins();
 
 if (builder.Environment.IsDevelopment())
 {
@@ -35,6 +37,7 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     await db.Database.MigrateAsync();
+    await SkinSeeder.SeedAsync(db);
 }
 
 app.UseDefaultFiles();

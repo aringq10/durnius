@@ -1,10 +1,18 @@
 import { Link, NavLink, Outlet } from "react-router-dom";
+import { useEffect } from "react";
 import { useAuth } from "../auth/AuthContext";
 import GoldDisplay from "./GoldDisplay";
+import { loadEquippedSkin } from "../lib/skins";
 
 /** App shell for authenticated pages: top bar, navigation and user menu. */
 export default function Layout() {
   const { username, logout } = useAuth();
+
+  // Pull the equipped skin once so cards are painted correctly everywhere,
+  // not only after a visit to the shop.
+  useEffect(() => {
+    void loadEquippedSkin();
+  }, []);
 
   return (
     <div className="shell">
@@ -18,6 +26,7 @@ export default function Layout() {
           </Link>
           <nav className="topnav" aria-label="Main">
             <NavLink to="/lobby">Lobby</NavLink>
+            <NavLink to="/shop">Shop</NavLink>
             <NavLink to="/account">Account</NavLink>
           </nav>
           <div className="topbar-user">
