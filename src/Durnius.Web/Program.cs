@@ -40,8 +40,11 @@ using (var scope = app.Services.CreateScope())
     await SkinSeeder.SeedAsync(db);
 }
 
-app.UseDefaultFiles();
-app.UseStaticFiles();
+if (app.Environment.IsProduction())
+{
+    app.UseDefaultFiles();
+    app.UseStaticFiles();
+}
 
 app.UseRouting();
 
