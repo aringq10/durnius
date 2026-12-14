@@ -7,6 +7,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<User> Users => Set<User>();
     public DbSet<MatchHistory> MatchHistories => Set<MatchHistory>();
     public DbSet<MatchParticipant> MatchParticipants => Set<MatchParticipant>();
+    public DbSet<Skin> Skins => Set<Skin>();
+    public DbSet<UserSkin> UserSkins => Set<UserSkin>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -24,6 +26,35 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
             entity.HasIndex(user => user.Username)
                 .IsUnique();
+
+            entity.HasOne(user => user.CurrentSkin)
+                .WithMany()
+                .HasForeignKey(user => user.CurrentSkinId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<Skin>(entity =>
+        {
+            entity.Property(s => s.Name).HasMaxLength(64).IsRequired();
+            entity.ToTable(t => t.HasCheckConstraint("CK_Skins_Price", "\"Price\" >= 0"));
+        });
+
+        modelBuilder.Entity<UserSkin>(entity =>
+        {
+            entity.HasKey(us => new { us.UserId, us.SkinId }); // prevents double-buying
+
+            entity.HasOne(us => us.User)
+                .WithMany(u => u.OwnedSkins)
+                .HasForeignKey(us => us.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(us => us.Skin)
+                .WithMany()
+                .HasForeignKey(us => us.SkinId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(us => us.SkinId);
+            entity.Property(us => us.BoughtTime).HasDefaultValueSql("CURRENT_TIMESTAMP");
         });
 
         modelBuilder.Entity<MatchParticipant>(entity =>

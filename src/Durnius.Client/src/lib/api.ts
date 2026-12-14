@@ -142,6 +142,8 @@ export interface CurrentAccount {
   userId: number;
   username: string;
   gold: number;
+  /** The skin currently applied to this player's cards, if any. */
+  currentSkinId: number | null;
 }
 
 export function getCurrentAccount(): Promise<CurrentAccount> {
@@ -157,4 +159,29 @@ export interface MatchHistoryEntry {
 
 export function getMatchHistory(): Promise<MatchHistoryEntry[]> {
   return request<MatchHistoryEntry[]>("/api/account/matches", "GET");
+}
+
+/** One card skin from the shop catalogue. */
+export interface Skin {
+  id: number;
+  name: string;
+  price: number;
+  owned: boolean;
+  equipped: boolean;
+}
+
+export function getSkins(): Promise<Skin[]> {
+  return request<Skin[]>("/api/skins", "GET");
+}
+
+export function buySkin(skinId: number): Promise<Skin> {
+  return request<Skin>(`/api/skins/${skinId}/buy`, "POST");
+}
+
+export function equipSkin(skinId: number): Promise<Skin> {
+  return request<Skin>(`/api/skins/${skinId}/equip`, "POST");
+}
+
+export function unequipSkin(): Promise<void> {
+  return request<void>("/api/skins/unequip", "POST");
 }

@@ -9,6 +9,7 @@ import Lobby from "./pages/Lobby";
 import Karas from "./pages/Karas";
 import Durnius from "./pages/Durnius";
 import Account from "./pages/Account";
+import Shop from "./pages/Shop";
 
 function Home() {
   const { isAuthenticated } = useAuth();
@@ -46,6 +47,7 @@ export default function App() {
         <Route path="/karas" element={<Karas />} />
         <Route path="/durnius" element={<Durnius />} />
         <Route path="/account" element={<Account />} />
+        <Route path="/shop" element={<Shop />} />
       </Route>
       {/* The leaderboard now lives on the lobby page. */}
       <Route path="/leaderboard" element={<Navigate to="/lobby" replace />} />

@@ -27,7 +27,8 @@ public enum AccountError
     UserNotFound
 }
 
-public sealed record AccountDto(int UserId, string Username, int Gold);
+public sealed record AccountDto(
+    int UserId, string Username, int Gold, int? CurrentSkinId);
 
 public sealed record MatchHistoryEntryDto(
     int? Placement, string GameType, DateTime MatchDateUtc);
@@ -179,7 +180,8 @@ public class AccountService(AppDbContext db) : IAccountService
         return await _db.Users
             .AsNoTracking()
             .Where(user => user.Username == username)
-            .Select(user => new AccountDto(user.Id, user.Username, user.Gold))
+            .Select(user => new AccountDto(
+                user.Id, user.Username, user.Gold, user.CurrentSkinId))
             .SingleOrDefaultAsync(cancellationToken);
     }
 
