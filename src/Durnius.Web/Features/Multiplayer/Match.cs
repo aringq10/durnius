@@ -13,8 +13,9 @@ public interface ICreatableMatch<TSelf> : IMatch where TSelf : ICreatableMatch<T
 {
     static abstract (TSelf, Response) Create(MatchOptions options);
 
-    // How many players participate in a match.
-    static abstract int Capacity { get; }
+    // Allowed player counts for this game type.
+    static abstract int MinPlayers { get; }
+    static abstract int MaxPlayers { get; }
 }
 
 public record MatchPlayer(string ConnectionId, string Username);

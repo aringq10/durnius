@@ -118,7 +118,8 @@ public class DurniusMatch : ICreatableMatch<DurniusMatch>
         _game = new GameEngine(players.Count);
     }
 
-    public static int Capacity => 2;
+    public static int MinPlayers => 2;
+    public static int MaxPlayers => 6;
 
     public static (DurniusMatch, Response) Create(MatchOptions options)
     {

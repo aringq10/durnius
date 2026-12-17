@@ -9,14 +9,17 @@ public abstract class Room
 }
 
 /// <summary>
-/// A waiting room for one game type. Reset to empty whenever a match starts.
+/// A waiting room for one pre-created lobby instance. Reset to empty whenever a match starts.
 /// </summary>
-public sealed class LobbyRoom(string name, int capacity) : Room
+public sealed class LobbyRoom(Guid id, string gameType, string name, int capacity, bool isPrivate) : Room
 {
     private readonly List<Session> _members = [];
 
+    public Guid Id { get; } = id;
+    public string GameType { get; } = gameType;
     public string Name { get; } = name;
     public int Capacity { get; } = capacity;
+    public bool IsPrivate { get; } = isPrivate;
 
     // Guarded by Gate.
     internal IReadOnlyList<Session> Members => _members;
@@ -27,7 +30,14 @@ public sealed class LobbyRoom(string name, int capacity) : Room
     internal void Clear() => _members.Clear();
 
     internal LobbyState State =>
-        new(Name, Capacity, _members.Count, _members.Select(m => new MatchPlayer(m.ConnectionId, m.Username)).ToList());
+        new(
+            Id,
+            GameType,
+            Name,
+            Capacity,
+            _members.Count,
+            _members.Select(m => new MatchPlayer(m.ConnectionId, m.Username)).ToList(),
+            IsPrivate);
 }
 
 /// <summary>
