@@ -141,7 +141,7 @@ export default function Lobby() {
   }
 
   return (
-    <>
+    <div className="lobby-page">
       <div className="page-head">
         <h1>Welcome back{username ? `, ${username}` : ""}.</h1>
         <p className="muted">Pick a public lobby, or create a private one.</p>
@@ -280,6 +280,6 @@ export default function Lobby() {
       </div>
 
       <LeaderboardPanel />
-    </>
+    </div>
   );
 }
