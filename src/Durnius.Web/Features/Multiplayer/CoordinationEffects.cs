@@ -16,6 +16,8 @@ public sealed record ResponseEffect(Guid MatchId, Response Response) : Coordinat
 
 public sealed record RecordMatchEffect(string Game, MatchResult Result) : CoordinationEffect;
 
+public sealed record LobbyClosedEffect(string ConnectionId, LobbyClosedDto Payload) : CoordinationEffect;
+
 public sealed class CoordinationEffects
 {
     private readonly List<CoordinationEffect> _items = [];
@@ -38,4 +40,7 @@ public sealed class CoordinationEffects
 
     public void RecordMatch(string game, MatchResult result) =>
         _items.Add(new RecordMatchEffect(game, result));
+
+    public void LobbyClosed(string connectionId, Guid lobbyId, string reason) =>
+        _items.Add(new LobbyClosedEffect(connectionId, new LobbyClosedDto(lobbyId, reason)));
 }

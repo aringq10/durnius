@@ -9,9 +9,17 @@ public abstract class Room
 }
 
 /// <summary>
-/// A waiting room for one pre-created lobby instance. Reset to empty whenever a match starts.
+/// A waiting room for one lobby instance. Fixed lobbies are reset to empty when
+/// a match starts; disposable lobbies are removed on match start or cancellation.
 /// </summary>
-public sealed class LobbyRoom(Guid id, string gameType, string name, int capacity, bool isPrivate) : Room
+public sealed class LobbyRoom(
+    Guid id,
+    string gameType,
+    string name,
+    int capacity,
+    bool isPrivate,
+    int? createdByUserId = null,
+    bool isDisposable = false) : Room
 {
     private readonly List<Session> _members = [];
 
@@ -20,10 +28,13 @@ public sealed class LobbyRoom(Guid id, string gameType, string name, int capacit
     public string Name { get; } = name;
     public int Capacity { get; } = capacity;
     public bool IsPrivate { get; } = isPrivate;
+    public int? CreatedByUserId { get; } = createdByUserId;
+    public bool IsDisposable { get; } = isDisposable;
 
     // Guarded by Gate.
     internal IReadOnlyList<Session> Members => _members;
     internal bool IsFull => _members.Count >= Capacity;
+    internal bool Cancelled { get; set; }
 
     internal void Add(Session session) => _members.Add(session);
     internal bool Remove(Session session) => _members.Remove(session);

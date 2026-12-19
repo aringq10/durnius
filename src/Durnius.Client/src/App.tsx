@@ -10,6 +10,7 @@ import Karas from "./pages/Karas";
 import Durnius from "./pages/Durnius";
 import Account from "./pages/Account";
 import Shop from "./pages/Shop";
+import JoinLobby from "./pages/JoinLobby";
 
 function Home() {
   const { isAuthenticated } = useAuth();
@@ -44,6 +45,7 @@ export default function App() {
         }
       >
         <Route path="/lobby" element={<Lobby />} />
+        <Route path="/join/:lobbyId" element={<JoinLobby />} />
         <Route path="/karas" element={<Karas />} />
         <Route path="/durnius" element={<Durnius />} />
         <Route path="/account" element={<Account />} />

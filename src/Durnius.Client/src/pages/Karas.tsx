@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, RefObject } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useGameSession } from "../lib/protocol";
 import type {
   KarasDrawStatusDto,
@@ -21,9 +21,12 @@ const COLLECT_MS = 450;
 
 export default function Karas() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const lobbyId = searchParams.get("lobby");
 
   const [joinError, setJoinError] = useState<string | null>(null);
   const [lobby, setLobby] = useState<LobbyStateDto | null>(null);
+  const [lobbyClosed, setLobbyClosed] = useState<string | null>(null);
 
   const [match, setMatch] = useState<KarasMatchStartDto | null>(null);
   const [counts, setCounts] = useState({ player1: 0, player2: 0 });
@@ -61,12 +64,23 @@ export default function Karas() {
 
   // The protocol module owns the connection, lobby join and all hub messages.
   const session = useGameSession<KarasMatchStartDto, KarasRoundResultDto>(
-    "karas",
+    lobbyId,
     {
       onJoinRejected: (reason) => setJoinError(reason),
       onLobby: (state) => {
         setLobby(state);
         setJoinError(null);
+        setLobbyClosed(null);
+      },
+      onLobbyClosed: (payload) => {
+        reset();
+        setLobbyClosed(
+          payload.reason === "cancelled"
+            ? "Lobby was cancelled."
+            : payload.reason === "host_left"
+              ? "Host left and the lobby was closed."
+              : "Lobby was closed."
+        );
       },
       onMatchStarted: (state) => {
         setMatch(state);
@@ -79,6 +93,7 @@ export default function Karas() {
         setCollectShift(null);
         setWinner(null);
         setJoinError(null);
+        setLobbyClosed(null);
       },
       onDrawStatus: (state) => {
         setDrawStatus(state);
@@ -180,6 +195,7 @@ export default function Karas() {
   function handleLeave() {
     setLobby(null);
     void session.leave();
+    navigate("/lobby");
   }
 
   function handlePlayAgain() {
@@ -188,6 +204,22 @@ export default function Karas() {
   }
 
   const connected = session.connected;
+
+  if (!lobbyId) {
+    return (
+      <>
+        <div className="game-head">
+          <h1>Karas</h1>
+        </div>
+        <div className="panel">
+          <p className="muted">Choose a lobby first.</p>
+          <Link className="btn btn-primary" to="/lobby">
+            Back to lobby
+          </Link>
+        </div>
+      </>
+    );
+  }
 
   return (
     <>
@@ -209,9 +241,17 @@ export default function Karas() {
         </div>
       )}
 
+      {lobbyClosed && match === null && (
+        <div className="alert alert-error" role="alert">
+          {lobbyClosed}{" "}
+          <Link to="/lobby">Back to lobby</Link>
+        </div>
+      )}
+
       {match === null ? (
         <WaitingRoom
-          game="karas"
+          gameLabel="Karas"
+          lobbyId={lobbyId}
           blurb="Two players split the deck — red suits against black. Each round both draw a card; the higher rank takes both. Ties mean war."
           connected={connected}
           lobby={lobby}

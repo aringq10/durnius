@@ -9,10 +9,11 @@ namespace Durnius.Web.Features.Multiplayer;
 /// target/source room's gate and this gate. Lock order is always
 /// <c>Room.Gate</c> then <c>Session.Gate</c>; the session gate is a leaf.
 /// </remarks>
-public sealed class Session(string connectionId, string username)
+public sealed class Session(string connectionId, string username, int? userId = null)
 {
     public string ConnectionId { get; } = connectionId;
     public string Username { get; } = username;
+    public int? UserId { get; } = userId;
 
     internal SemaphoreSlim Gate { get; } = new(1, 1);
 

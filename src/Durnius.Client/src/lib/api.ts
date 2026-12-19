@@ -185,3 +185,17 @@ export function equipSkin(skinId: number): Promise<Skin> {
 export function unequipSkin(): Promise<void> {
   return request<void>("/api/skins/unequip", "POST");
 }
+
+export interface LobbyDto {
+  id: string;
+  name: string;
+  gameType: string;
+  capacity: number;
+  count: number;
+  isPrivate: boolean;
+}
+
+export function getLobbies(gameType?: string): Promise<LobbyDto[]> {
+  const query = gameType ? `?gameType=${encodeURIComponent(gameType)}` : "";
+  return request<LobbyDto[]>(`/api/lobbies${query}`, "GET");
+}

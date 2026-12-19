@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useGameSession } from "../lib/protocol";
 import type {
   DurniusMove,
@@ -35,6 +35,8 @@ function canAddAttack(card: CardDto, table: DurniusStateDto["table"]): boolean {
 
 export default function Durnius() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const lobbyId = searchParams.get("lobby");
 
   const [lobby, setLobby] = useState<LobbyStateDto | null>(null);
   const [game, setGame] = useState<DurniusStateDto | null>(null);
@@ -46,6 +48,7 @@ export default function Durnius() {
   const [passed, setPassed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [lobbyClosed, setLobbyClosed] = useState<string | null>(null);
 
   function reset() {
     setLobby(null);
@@ -74,13 +77,25 @@ export default function Durnius() {
     DurniusStateDto,
     DurniusRoundResultDto,
     DurniusMove
-  >("durnius", {
+  >(lobbyId, {
     onJoinRejected: (reason) => setNotice(reason),
     onLobby: (state) => {
       setLobby(state);
       setNotice(null);
+      setLobbyClosed(null);
     },
-    onMatchStarted: applyState,
+    onLobbyClosed: (payload) => {
+      reset();
+      setLobbyClosed(
+        payload.reason === "cancelled"
+          ? "Lobby was cancelled."
+          : "Lobby was closed."
+      );
+    },
+    onMatchStarted: (state) => {
+      setLobbyClosed(null);
+      applyState(state);
+    },
     onGameState: applyState,
     onRoundResult: setRound,
     onMatchEnded: (winnerIndex) => setWinner(winnerIndex),
@@ -97,6 +112,7 @@ export default function Durnius() {
   function handleLeave() {
     setLobby(null);
     void session.leave();
+    navigate("/lobby");
   }
 
   function handlePlayAgain() {
@@ -153,6 +169,22 @@ export default function Durnius() {
     status = `${game.players[game.currentAttacker]} is attacking ${game.players[game.currentDefender]}.`;
   }
 
+  if (!lobbyId) {
+    return (
+      <>
+        <div className="game-head">
+          <h1>Durnius</h1>
+        </div>
+        <div className="panel">
+          <p className="muted">Choose a lobby first.</p>
+          <Link className="btn btn-primary" to="/lobby">
+            Back to lobby
+          </Link>
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
       <div className="game-head">
@@ -169,9 +201,17 @@ export default function Durnius() {
         </div>
       )}
 
+      {lobbyClosed && game === null && (
+        <div className="alert alert-error" role="alert">
+          {lobbyClosed}{" "}
+          <Link to="/lobby">Back to lobby</Link>
+        </div>
+      )}
+
       {game === null ? (
         <WaitingRoom
-          game="durnius"
+          gameLabel="Durnius"
+          lobbyId={lobbyId}
           blurb="Attack and defend, durak-style. Beat the cards thrown at you with a higher card of the same suit or a trump — or take them all. The last player holding cards loses."
           connected={session.connected}
           lobby={lobby}

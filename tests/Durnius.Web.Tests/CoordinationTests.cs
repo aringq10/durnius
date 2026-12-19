@@ -482,4 +482,157 @@ public sealed class CoordinationTests
             new LobbyInstanceConfig(Guid.Parse("00000000-0000-0000-0000-000000000001"), "flex", "b", 3, false)
         ]));
     }
+
+    [Fact]
+    public async Task CreatePrivateLobbyReturnsPrivateOwnedLobbyAndRejectsInvalidInput()
+    {
+        var (lobby, _, _, _) = NewSystem();
+
+        var created = lobby.CreatePrivate(42, "flex", 3);
+
+        Assert.Equal(201, created.StatusCode);
+        Assert.NotNull(created.Value);
+        Assert.NotEqual(Guid.Empty, created.Value!.Id);
+        Assert.Equal("flex", created.Value.GameType);
+        Assert.Equal(3, created.Value.Capacity);
+        Assert.True(created.Value.IsPrivate);
+        Assert.True(created.Value.IsOwner);
+        Assert.Equal(0, created.Value.Count);
+
+        var badType = lobby.CreatePrivate(42, "missing", 2);
+        Assert.Equal(400, badType.StatusCode);
+
+        var badCapacity = lobby.CreatePrivate(42, "duo", 3);
+        Assert.Equal(400, badCapacity.StatusCode);
+
+        var mine = await lobby.ListMineAsync(42);
+        Assert.Contains(mine, l => l.Id == created.Value.Id);
+
+        var publicLobbies = await lobby.ListPublicAsync();
+        Assert.DoesNotContain(publicLobbies, l => l.Id == created.Value.Id);
+    }
+
+    [Fact]
+    public async Task CancelPrivateLobbyByOwnerRemovesLobby()
+    {
+        var (lobby, _, _, _) = NewSystem();
+        var created = lobby.CreatePrivate(7, "duo", 2).Value!;
+
+        var cancel = await lobby.CancelAsync(7, created.Id);
+
+        Assert.Null(cancel.Error);
+        Assert.Equal("Unknown lobby", (await lobby.JoinAsync(S("late"), created.Id)).Rejection);
+        Assert.DoesNotContain(await lobby.ListMineAsync(7), l => l.Id == created.Id);
+    }
+
+    [Fact]
+    public async Task CancelPrivateLobbyByNonOwnerIsRejected()
+    {
+        var (lobby, _, _, _) = NewSystem();
+        var created = lobby.CreatePrivate(7, "duo", 2).Value!;
+
+        var cancel = await lobby.CancelAsync(99, created.Id);
+
+        Assert.Equal(404, cancel.StatusCode);
+        Assert.Null((await lobby.JoinAsync(S("ok"), created.Id)).Rejection);
+    }
+
+    [Fact]
+    public async Task CancelWaitingPrivateLobbyDetachesMembersAndEmitsLobbyClosed()
+    {
+        var (lobby, _, _, _) = NewSystem();
+        var created = lobby.CreatePrivate(7, "duo", 2).Value!;
+        var waiting = S("waiting");
+
+        var join = await lobby.JoinAsync(waiting, created.Id);
+        Assert.Null(join.Rejection);
+
+        var cancel = await lobby.CancelAsync(7, created.Id);
+
+        Assert.Null(cancel.Error);
+        var effects = cancel.Value!;
+        Assert.Contains(effects.Items.OfType<LobbyClosedEffect>(), e => e.ConnectionId == "waiting" && e.Payload.LobbyId == created.Id);
+        Assert.Contains(effects.Items.OfType<RemoveFromGroupEffect>(), e => e.ConnectionId == "waiting" && e.Group == created.Id.ToString());
+        Assert.Null(waiting.Room);
+
+        // Detached member can join another lobby afterwards.
+        var rejoin = await lobby.JoinAsync(waiting, DuoLobbyId);
+        Assert.Null(rejoin.Rejection);
+    }
+
+    [Fact]
+    public async Task DisposablePrivateLobbyIsRemovedOnMatchStartButFixedLobbyRemainsReusable()
+    {
+        var (lobby, _, _, _) = NewSystem();
+        var created = lobby.CreatePrivate(7, "duo", 2).Value!;
+        var a = S("a");
+        var b = S("b");
+
+        Assert.Null((await lobby.JoinAsync(a, created.Id)).Rejection);
+        Assert.Null((await lobby.JoinAsync(b, created.Id)).Rejection);
+
+        // Disposable lobby is gone after match start.
+        Assert.Equal("Unknown lobby", (await lobby.JoinAsync(S("late"), created.Id)).Rejection);
+        Assert.DoesNotContain(await lobby.ListMineAsync(7), l => l.Id == created.Id);
+
+        // Fixed public lobby is still reusable (existing behavior).
+        var c = S("c");
+        var d = S("d");
+        var e = S("e");
+        var f = S("f");
+        Assert.Null((await lobby.JoinAsync(c, DuoLobbyId)).Rejection);
+        Assert.Null((await lobby.JoinAsync(d, DuoLobbyId)).Rejection);
+        Assert.Null((await lobby.JoinAsync(e, DuoLobbyId)).Rejection);
+        Assert.Null((await lobby.JoinAsync(f, DuoLobbyId)).Rejection);
+    }
+
+    [Fact]
+    public async Task HostLeavingDisposableLobbyDeletesLobbyAndNotifiesOthers()
+    {
+        var (lobby, _, _, _) = NewSystem();
+        var created = lobby.CreatePrivate(7, "trio", 3).Value!;
+        var host = new Session("host-conn", "host", 7);
+        var guest = new Session("guest-conn", "guest", 8);
+
+        Assert.Null((await lobby.JoinAsync(host, created.Id)).Rejection);
+        Assert.Null((await lobby.JoinAsync(guest, created.Id)).Rejection);
+
+        var effects = await lobby.LeaveAsync(host);
+
+        Assert.NotNull(effects);
+        Assert.Contains(effects!.Items.OfType<LobbyClosedEffect>(), e => e.ConnectionId == "guest-conn" && e.Payload.LobbyId == created.Id);
+        Assert.Null(host.Room);
+        Assert.Null(guest.Room);
+        Assert.Equal("Unknown lobby", (await lobby.JoinAsync(S("late"), created.Id)).Rejection);
+    }
+
+    [Fact]
+    public async Task DisposableLobbyIsDeletedWhenLastPlayerLeaves()
+    {
+        var (lobby, _, _, _) = NewSystem();
+        var created = lobby.CreatePrivate(7, "duo", 2).Value!;
+        var guest = new Session("guest-conn", "guest", 8);
+
+        Assert.Null((await lobby.JoinAsync(guest, created.Id)).Rejection);
+        var effects = await lobby.LeaveAsync(guest);
+
+        Assert.NotNull(effects);
+        Assert.Null(guest.Room);
+        Assert.Equal("Unknown lobby", (await lobby.JoinAsync(S("late"), created.Id)).Rejection);
+        Assert.DoesNotContain(await lobby.ListMineAsync(7), l => l.Id == created.Id);
+    }
+
+    [Fact]
+    public async Task GetLobbyReturnsLobbyByIdForJoinFlow()
+    {
+        var (lobby, _, _, _) = NewSystem();
+        var created = lobby.CreatePrivate(7, "flex", 4).Value!;
+
+        var found = await lobby.GetAsync(created.Id);
+        Assert.NotNull(found);
+        Assert.Equal("flex", found!.GameType);
+        Assert.Equal(created.Id, found.Id);
+
+        Assert.Null(await lobby.GetAsync(Guid.NewGuid()));
+    }
 }
