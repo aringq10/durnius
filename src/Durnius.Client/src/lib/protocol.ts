@@ -236,8 +236,11 @@ export interface GameSessionHandlers<TStart, TRound> {
   onRoundResult?: (result: TRound) => void;
   onMatchEnded?: (winner: number) => void;
   onMatchStandings?: (standings: DurniusStandingDto[]) => void;
-  /** Called after a reconnect, before the hook re-joins the lobby. */
-  onReconnect?: () => void;
+  /**
+   * Called after a reconnect. Return false to skip the automatic re-join
+   * (useful when the match is already over).
+   */
+  onReconnect?: () => void | boolean;
 }
 
 export interface GameSession<TMove = unknown> {
@@ -374,8 +377,8 @@ export function useGameSession<TStart, TRound, TMove = unknown>(
       if (cancelled) return;
       setState(HubConnectionState.Connected);
       // A disconnected session is dropped server-side, so start over.
-      handlersRef.current.onReconnect?.();
-      scheduleJoin(100);
+      const shouldRejoin = handlersRef.current.onReconnect?.() !== false;
+      if (shouldRejoin) scheduleJoin(100);
     });
     client.onClose((closeError) => {
       if (cancelled) return;

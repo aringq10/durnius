@@ -48,7 +48,10 @@ export default function Karas() {
   const deck2Ref = useRef<HTMLDivElement>(null);
   const stackRef = useRef<HTMLDivElement>(null);
 
+  const endedRef = useRef(false);
+
   function reset() {
+    endedRef.current = false;
     setLobby(null);
     setMatch(null);
     setCounts({ player1: 0, player2: 0 });
@@ -73,6 +76,7 @@ export default function Karas() {
         setLobbyClosed(null);
       },
       onLobbyClosed: (payload) => {
+        if (endedRef.current) return;
         reset();
         setLobbyClosed(
           payload.reason === "cancelled"
@@ -115,8 +119,14 @@ export default function Karas() {
         setCollectShift(null);
         setAnimating(true);
       },
-      onMatchEnded: (winnerIndex) => setWinner(winnerIndex),
-      onReconnect: reset,
+      onMatchEnded: (winnerIndex) => {
+        endedRef.current = true;
+        setWinner(winnerIndex);
+      },
+      onReconnect: () => {
+        if (endedRef.current) return false;
+        reset();
+      },
     }
   );
 
@@ -196,11 +206,6 @@ export default function Karas() {
     setLobby(null);
     void session.leave();
     navigate("/lobby");
-  }
-
-  function handlePlayAgain() {
-    reset();
-    void session.join();
   }
 
   const connected = session.connected;
@@ -290,7 +295,6 @@ export default function Karas() {
           stackRef={stackRef}
           onDraw={() => void handleDraw()}
           onDeckKey={handleDeckKey}
-          onPlayAgain={handlePlayAgain}
           onLeave={handleLeave}
           actionError={session.actionError}
         />
@@ -317,7 +321,6 @@ interface MatchBoardProps {
   stackRef: RefObject<HTMLDivElement | null>;
   onDraw: () => void;
   onDeckKey: (event: KeyboardEvent<HTMLDivElement>) => void;
-  onPlayAgain: () => void;
   onLeave: () => void;
   actionError: string | null;
 }
@@ -340,7 +343,6 @@ function MatchBoard({
   stackRef,
   onDraw,
   onDeckKey,
-  onPlayAgain,
   onLeave,
   actionError,
 }: MatchBoardProps) {
@@ -420,21 +422,18 @@ function MatchBoard({
       {winner !== null && (
         <div className="panel gameover">
           <h2>{winner === you ? "You win the match!" : status}</h2>
-          <p className="muted">
-            Final piles — {match.player1}: {counts.player1} · {match.player2}:{" "}
-            {counts.player2}
-          </p>
+          <ol className="standings">
+            {[winner, winner === 1 ? 2 : 1].map((player, index) => (
+              <li key={player}>
+                <span className="standings-place">#{index + 1}</span>
+                {player === 1 ? match.player1 : match.player2}
+                {player === you ? " (you)" : ""}
+              </li>
+            ))}
+          </ol>
           <div className="gameover-actions">
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={onPlayAgain}
-              disabled={!connected}
-            >
-              Play again
-            </button>
-            <button type="button" className="btn" onClick={onLeave}>
-              Leave match
+            <button type="button" className="btn btn-primary" onClick={onLeave}>
+              Back to lobby
             </button>
           </div>
         </div>
