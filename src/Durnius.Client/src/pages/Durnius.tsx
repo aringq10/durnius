@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useGameSession } from "../lib/protocol";
 import type {
@@ -49,8 +49,10 @@ export default function Durnius() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [lobbyClosed, setLobbyClosed] = useState<string | null>(null);
+  const endedRef = useRef(false);
 
   function reset() {
+    endedRef.current = false;
     setLobby(null);
     setGame(null);
     setRound(null);
@@ -85,6 +87,7 @@ export default function Durnius() {
       setLobbyClosed(null);
     },
     onLobbyClosed: (payload) => {
+      if (endedRef.current) return;
       reset();
       setLobbyClosed(
         payload.reason === "cancelled"
@@ -98,9 +101,15 @@ export default function Durnius() {
     },
     onGameState: applyState,
     onRoundResult: setRound,
-    onMatchEnded: (winnerIndex) => setWinner(winnerIndex),
+    onMatchEnded: (winnerIndex) => {
+      endedRef.current = true;
+      setWinner(winnerIndex);
+    },
     onMatchStandings: setStandings,
-    onReconnect: reset,
+    onReconnect: () => {
+      if (endedRef.current) return false;
+      reset();
+    },
   });
 
   async function send(move: DurniusMove) {
@@ -113,11 +122,6 @@ export default function Durnius() {
     setLobby(null);
     void session.leave();
     navigate("/lobby");
-  }
-
-  function handlePlayAgain() {
-    reset();
-    void session.join();
   }
 
   const table = game?.table ?? [];
@@ -261,16 +265,8 @@ export default function Durnius() {
                 </ol>
               )}
               <div className="gameover-actions">
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={handlePlayAgain}
-                  disabled={!session.connected}
-                >
-                  Play again
-                </button>
-                <button type="button" className="btn" onClick={handleLeave}>
-                  Leave match
+                <button type="button" className="btn btn-primary" onClick={handleLeave}>
+                  Back to lobby
                 </button>
               </div>
             </div>
