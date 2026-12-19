@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, RefObject } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useGameSession } from "../lib/protocol";
 import type {
   KarasDrawStatusDto,
@@ -213,9 +213,13 @@ export default function Karas() {
         </div>
         <div className="panel">
           <p className="muted">Choose a lobby first.</p>
-          <Link className="btn btn-primary" to="/lobby">
-            Back to lobby
-          </Link>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => navigate("/lobby")}
+          >
+            Leave match
+          </button>
         </div>
       </>
     );
@@ -241,24 +245,32 @@ export default function Karas() {
         </div>
       )}
 
-      {lobbyClosed && match === null && (
-        <div className="alert alert-error" role="alert">
-          {lobbyClosed}{" "}
-          <Link to="/lobby">Back to lobby</Link>
-        </div>
-      )}
-
       {match === null ? (
-        <WaitingRoom
-          gameLabel="Karas"
-          lobbyId={lobbyId}
-          blurb="Two players split the deck — red suits against black. Each round both draw a card; the higher rank takes both. Ties mean war."
-          connected={connected}
-          lobby={lobby}
-          error={joinError ?? session.actionError}
-          onJoin={() => void session.join()}
-          onLeave={handleLeave}
-        />
+        lobbyClosed ? (
+          <div className="panel">
+            <div className="alert alert-error" role="alert">
+              {lobbyClosed}
+            </div>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={handleLeave}
+            >
+              Leave match
+            </button>
+          </div>
+        ) : (
+          <WaitingRoom
+            gameLabel="Karas"
+            lobbyId={lobbyId}
+            blurb="Two players split the deck — red suits against black. Each round both draw a card; the higher rank takes both. Ties mean war."
+            connected={connected}
+            lobby={lobby}
+            error={joinError ?? session.actionError}
+            onJoin={() => void session.join()}
+            onLeave={handleLeave}
+          />
+        )
       ) : (
         <MatchBoard
           match={match}
@@ -279,7 +291,7 @@ export default function Karas() {
           onDraw={() => void handleDraw()}
           onDeckKey={handleDeckKey}
           onPlayAgain={handlePlayAgain}
-          onBack={() => navigate("/lobby")}
+          onLeave={handleLeave}
           actionError={session.actionError}
         />
       )}
@@ -306,7 +318,7 @@ interface MatchBoardProps {
   onDraw: () => void;
   onDeckKey: (event: KeyboardEvent<HTMLDivElement>) => void;
   onPlayAgain: () => void;
-  onBack: () => void;
+  onLeave: () => void;
   actionError: string | null;
 }
 
@@ -329,7 +341,7 @@ function MatchBoard({
   onDraw,
   onDeckKey,
   onPlayAgain,
-  onBack,
+  onLeave,
   actionError,
 }: MatchBoardProps) {
   const you = match.you;
@@ -421,8 +433,8 @@ function MatchBoard({
             >
               Play again
             </button>
-            <button type="button" className="btn" onClick={onBack}>
-              Back to lobby
+            <button type="button" className="btn" onClick={onLeave}>
+              Leave match
             </button>
           </div>
         </div>
@@ -475,6 +487,13 @@ function MatchBoard({
         Higher rank wins the round; suits don't matter. On a tie, each player
         stakes a card face-down and draws again — that's war.
       </p>
+      {winner === null && (
+        <div className="match-actions">
+          <button type="button" className="btn" onClick={onLeave}>
+            Leave match
+          </button>
+        </div>
+      )}
     </>
   );
 }

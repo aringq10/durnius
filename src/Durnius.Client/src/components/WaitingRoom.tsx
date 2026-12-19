@@ -79,13 +79,8 @@ export default function WaitingRoom({
               </button>
             </div>
           )}
-          <button
-            type="button"
-            className="btn"
-            onClick={onLeave}
-            disabled={!connected}
-          >
-            Leave lobby
+          <button type="button" className="btn" onClick={onLeave}>
+            Leave match
           </button>
         </>
       ) : (
@@ -107,7 +102,7 @@ export default function WaitingRoom({
               {connected ? "Retry join" : "Connecting…"}
             </button>
             <button type="button" className="btn" onClick={onLeave}>
-              Back
+              Leave match
             </button>
           </div>
         </>

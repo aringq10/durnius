@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useGameSession } from "../lib/protocol";
 import type {
   DurniusMove,
@@ -177,9 +177,13 @@ export default function Durnius() {
         </div>
         <div className="panel">
           <p className="muted">Choose a lobby first.</p>
-          <Link className="btn btn-primary" to="/lobby">
-            Back to lobby
-          </Link>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => navigate("/lobby")}
+          >
+            Leave match
+          </button>
         </div>
       </>
     );
@@ -201,24 +205,32 @@ export default function Durnius() {
         </div>
       )}
 
-      {lobbyClosed && game === null && (
-        <div className="alert alert-error" role="alert">
-          {lobbyClosed}{" "}
-          <Link to="/lobby">Back to lobby</Link>
-        </div>
-      )}
-
       {game === null ? (
-        <WaitingRoom
-          gameLabel="Durnius"
-          lobbyId={lobbyId}
-          blurb="Attack and defend, durak-style. Beat the cards thrown at you with a higher card of the same suit or a trump — or take them all. The last player holding cards loses."
-          connected={session.connected}
-          lobby={lobby}
-          error={notice ?? session.actionError}
-          onJoin={() => void session.join()}
-          onLeave={handleLeave}
-        />
+        lobbyClosed ? (
+          <div className="panel">
+            <div className="alert alert-error" role="alert">
+              {lobbyClosed}
+            </div>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={handleLeave}
+            >
+              Leave match
+            </button>
+          </div>
+        ) : (
+          <WaitingRoom
+            gameLabel="Durnius"
+            lobbyId={lobbyId}
+            blurb="Attack and defend, durak-style. Beat the cards thrown at you with a higher card of the same suit or a trump — or take them all. The last player holding cards loses."
+            connected={session.connected}
+            lobby={lobby}
+            error={notice ?? session.actionError}
+            onJoin={() => void session.join()}
+            onLeave={handleLeave}
+          />
+        )
       ) : (
         <div className="durnius">
           {winner !== null && (
@@ -248,12 +260,8 @@ export default function Durnius() {
                 >
                   Play again
                 </button>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => navigate("/lobby")}
-                >
-                  Back to lobby
+                <button type="button" className="btn" onClick={handleLeave}>
+                  Leave match
                 </button>
               </div>
             </div>
@@ -469,6 +477,13 @@ export default function Durnius() {
             the table; you can transfer an attack before any defense is
             played. Leaving the page forfeits the match.
           </p>
+          {winner === null && (
+            <div className="match-actions">
+              <button type="button" className="btn" onClick={handleLeave}>
+                Leave match
+              </button>
+            </div>
+          )}
         </div>
       )}
     </>
