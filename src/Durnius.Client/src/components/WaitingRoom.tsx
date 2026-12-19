@@ -1,7 +1,10 @@
-import type { GameName, LobbyStateDto } from "../lib/protocol";
+import { useState } from "react";
+import type { LobbyStateDto } from "../lib/protocol";
 
 interface WaitingRoomProps {
-  game: GameName;
+  gameLabel: string;
+  lobbyName?: string;
+  lobbyId?: string;
   blurb: string;
   connected: boolean;
   lobby: LobbyStateDto | null;
@@ -10,9 +13,11 @@ interface WaitingRoomProps {
   onLeave: () => void;
 }
 
-/** Shared matchmaking panel: join the queue, watch the seats fill up. */
+/** Shared waiting panel: join a selected lobby and watch seats fill up. */
 export default function WaitingRoom({
-  game,
+  gameLabel,
+  lobbyName,
+  lobbyId,
   blurb,
   connected,
   lobby,
@@ -20,13 +25,32 @@ export default function WaitingRoom({
   onJoin,
   onLeave,
 }: WaitingRoomProps) {
-  const title = game === "karas" ? "Karas" : "Durnius";
+  const [copied, setCopied] = useState(false);
+  const title = lobby?.name ?? lobbyName ?? `${gameLabel} lobby`;
+  const shareId = lobby?.id ?? lobbyId;
+  const isPrivate = lobby?.isPrivate ?? false;
+
+  async function copyLink() {
+    if (!shareId) return;
+    const link = `${window.location.origin}/join/${shareId}`;
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Fallback: copy the raw id.
+      await navigator.clipboard.writeText(shareId);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    }
+  }
 
   return (
     <div className="panel waiting">
       {lobby ? (
         <>
-          <h2>Waiting for players</h2>
+          <h2>{title}</h2>
+          <p className="muted">Waiting for players to join.</p>
           <div className="seats">
             {Array.from({ length: lobby.capacity }, (_, index) => {
               const name = lobby.players[index];
@@ -46,27 +70,46 @@ export default function WaitingRoom({
             {lobby.count}/{lobby.capacity} players — the match starts as soon
             as the table is full.
           </p>
+          {isPrivate && shareId && (
+            <div className="share-row">
+              <span className="muted">Private lobby ID:</span>
+              <code className="share-id">{shareId}</code>
+              <button type="button" className="btn btn-sm" onClick={() => void copyLink()}>
+                {copied ? "Copied" : "Copy link"}
+              </button>
+            </div>
+          )}
           <button
             type="button"
             className="btn"
             onClick={onLeave}
             disabled={!connected}
           >
-            Leave queue
+            Leave lobby
           </button>
         </>
       ) : (
         <>
-          <h2>Join the {title} queue</h2>
+          <h2>{title}</h2>
           <p className="muted">{blurb}</p>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={onJoin}
-            disabled={!connected}
-          >
-            {connected ? "Join queue" : "Connecting…"}
-          </button>
+          <p className="muted">
+            {connected
+              ? "Joining selected lobby…"
+              : "Connecting…"}
+          </p>
+          <div className="waiting-actions">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={onJoin}
+              disabled={!connected}
+            >
+              {connected ? "Retry join" : "Connecting…"}
+            </button>
+            <button type="button" className="btn" onClick={onLeave}>
+              Back
+            </button>
+          </div>
         </>
       )}
       {error && (

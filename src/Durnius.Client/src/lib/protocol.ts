@@ -13,15 +13,22 @@ import { useAuth } from "../auth/AuthContext";
 
 export { HubConnectionState };
 
-/** The two lobbies registered in MultiplayerServiceExtensions. */
-export const LOBBIES = ["karas", "durnius"] as const;
-export type GameName = (typeof LOBBIES)[number];
+export type GameType = "karas" | "durnius";
 
 /** LobbyUpdate payload (see LobbyUpdateDto in Durnius.Web). */
 export interface LobbyStateDto {
+  id: string;
+  name: string;
+  gameType: string;
   capacity: number;
   count: number;
   players: string[];
+  isPrivate: boolean;
+}
+
+export interface LobbyClosedDto {
+  lobbyId: string;
+  reason: string;
 }
 
 // --- Karas messages ---------------------------------------------------------
@@ -167,8 +174,8 @@ export class GameClient {
     return this.connection.stop();
   }
 
-  join(game: GameName): Promise<void> {
-    return this.connection.invoke("JoinLobby", game);
+  join(lobbyId: string): Promise<void> {
+    return this.connection.invoke("JoinLobby", lobbyId);
   }
 
   leave(): Promise<void> {
@@ -178,6 +185,33 @@ export class GameClient {
   move(move: unknown): Promise<void> {
     return this.connection.invoke("MakeMove", move);
   }
+
+  createPrivateLobby(gameType: string, capacity: number): Promise<{
+    id: string;
+    name: string;
+    gameType: string;
+    capacity: number;
+    count: number;
+    isPrivate: boolean;
+    isOwner: boolean;
+  }> {
+    return this.connection.invoke("CreatePrivateLobby", gameType, capacity);
+  }
+
+  cancelPrivateLobby(lobbyId: string): Promise<void> {
+    return this.connection.invoke("CancelPrivateLobby", lobbyId);
+  }
+
+  getLobby(lobbyId: string): Promise<{
+    id: string;
+    name: string;
+    gameType: string;
+    capacity: number;
+    count: number;
+    isPrivate: boolean;
+  } | null> {
+    return this.connection.invoke("GetLobby", lobbyId);
+  }
 }
 
 // --- Session hook -----------------------------------------------------------
@@ -185,6 +219,7 @@ export class GameClient {
 export interface GameSessionHandlers<TStart, TRound> {
   onJoinRejected?: (reason: string) => void;
   onLobby?: (state: LobbyStateDto) => void;
+  onLobbyClosed?: (payload: LobbyClosedDto) => void;
   onMatchStarted: (state: TStart) => void;
   onGameState?: (state: TStart) => void;
   onDrawStatus?: (status: KarasDrawStatusDto) => void;
@@ -216,12 +251,12 @@ const RETRYABLE_REJECTIONS = new Set([
 
 async function joinAfterConnect(
   client: GameClient,
-  game: GameName,
+  lobbyId: string,
   isCancelled: () => boolean,
   onError: (message: string) => void
 ): Promise<void> {
   try {
-    await client.join(game);
+    await client.join(lobbyId);
   } catch (err) {
     if (isCancelled()) return;
     if (isUnauthorizedError(err)) {
@@ -238,7 +273,7 @@ async function joinAfterConnect(
  * messages they care about.
  */
 export function useGameSession<TStart, TRound, TMove = unknown>(
-  game: GameName,
+  lobbyId: string | null,
   handlers: GameSessionHandlers<TStart, TRound>
 ): GameSession<TMove> {
   const { token } = useAuth();
@@ -253,8 +288,13 @@ export function useGameSession<TStart, TRound, TMove = unknown>(
   handlersRef.current = handlers;
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || !lobbyId) {
+      setState(HubConnectionState.Disconnected);
+      setError(null);
+      return;
+    }
 
+    const id = lobbyId;
     let cancelled = false;
     let startTimer: number | undefined;
     let joinTimer: number | undefined;
@@ -272,7 +312,7 @@ export function useGameSession<TStart, TRound, TMove = unknown>(
       joinTimer = window.setTimeout(() => {
         joinTimer = undefined;
         if (!cancelled) {
-          void joinAfterConnect(client, game, () => cancelled, setActionError);
+          void joinAfterConnect(client, id, () => cancelled, setActionError);
         }
       }, delay);
     }
@@ -290,6 +330,9 @@ export function useGameSession<TStart, TRound, TMove = unknown>(
     });
     client.on<LobbyStateDto>("LobbyUpdate", (lobby) => {
       if (!cancelled) handlersRef.current.onLobby?.(lobby);
+    });
+    client.on<LobbyClosedDto>("LobbyClosed", (payload) => {
+      if (!cancelled) handlersRef.current.onLobbyClosed?.(payload);
     });
     client.on<TStart>("MatchStarted", (start) => {
       if (cancelled) return;
@@ -365,7 +408,7 @@ export function useGameSession<TStart, TRound, TMove = unknown>(
       if (clientRef.current === client) clientRef.current = null;
       void client.stop();
     };
-  }, [token, game, attempt]);
+  }, [token, lobbyId, attempt]);
 
   async function invoke(action: (client: GameClient) => Promise<void>) {
     const client = clientRef.current;
@@ -390,7 +433,13 @@ export function useGameSession<TStart, TRound, TMove = unknown>(
     connected: state === HubConnectionState.Connected,
     error,
     actionError,
-    join: () => invoke((client) => client.join(game)),
+    join: () => {
+      if (!lobbyId) {
+        setActionError("No lobby selected.");
+        return Promise.resolve();
+      }
+      return invoke((client) => client.join(lobbyId));
+    },
     leave: () => invoke((client) => client.leave()),
     move: (move: TMove) => invoke((client) => client.move(move)),
     retry: () => setAttempt((value) => value + 1),

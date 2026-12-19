@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 
@@ -24,7 +25,9 @@ public class LobbyHub(
 
     public override Task OnConnectedAsync()
     {
-        _sessions.Add(new Session(Context.ConnectionId, Context.User!.Identity!.Name!));
+        var userIdClaim = Context.User?.FindFirstValue(ClaimTypes.NameIdentifier);
+        int? userId = int.TryParse(userIdClaim, out var parsed) ? parsed : null;
+        _sessions.Add(new Session(Context.ConnectionId, Context.User!.Identity!.Name!, userId));
         return base.OnConnectedAsync();
     }
 
@@ -54,6 +57,60 @@ public class LobbyHub(
         {
             await Apply(effects);
         }
+    }
+
+    public Task<PrivateLobbyDto?> CreatePrivateLobby(string gameType, int capacity)
+    {
+        var session = _sessions.Get(Context);
+        var userId = session.UserId;
+        if (userId is null)
+        {
+            throw new HubException("Unauthorized.");
+        }
+
+        var result = _lobby.CreatePrivate(userId.Value, gameType, capacity);
+        if (result.Error is not null)
+        {
+            throw new HubException(result.Error);
+        }
+
+        return Task.FromResult<PrivateLobbyDto?>(result.Value);
+    }
+
+    public async Task CancelPrivateLobby(string lobbyId)
+    {
+        var session = _sessions.Get(Context);
+        var userId = session.UserId;
+        if (userId is null)
+        {
+            throw new HubException("Unauthorized.");
+        }
+
+        if (!Guid.TryParse(lobbyId, out var id))
+        {
+            throw new HubException("Lobby not found.");
+        }
+
+        var result = await _lobby.CancelAsync(userId.Value, id);
+        if (result.Error is not null)
+        {
+            throw new HubException(result.Error);
+        }
+
+        if (result.Value is not null)
+        {
+            await Apply(result.Value);
+        }
+    }
+
+    public Task<LobbyListDto?> GetLobby(string lobbyId)
+    {
+        if (!Guid.TryParse(lobbyId, out var id))
+        {
+            return Task.FromResult<LobbyListDto?>(null);
+        }
+
+        return _lobby.GetAsync(id);
     }
 
     public async Task MakeMove(object move)
@@ -105,6 +162,9 @@ public class LobbyHub(
                         break;
                     case RecordMatchEffect record:
                         await _matchHistory.RecordAsync(record.Game, record.Result.Placements);
+                        break;
+                    case LobbyClosedEffect closed:
+                        await Clients.Client(closed.ConnectionId).SendAsync("LobbyClosed", closed.Payload);
                         break;
                 }
             }

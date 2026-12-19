@@ -1,5 +1,7 @@
 namespace Durnius.Web.Features.Multiplayer;
 
+using System.Collections.Concurrent;
+
 public record LobbyState(
     Guid Id,
     string GameType,
@@ -44,7 +46,29 @@ public sealed record LobbyInstanceConfig(
     string GameType,
     string Name,
     int Capacity,
-    bool IsPrivate);
+    bool IsPrivate,
+    int? CreatedByUserId = null,
+    bool IsDisposable = false);
+
+public sealed record CreatePrivateLobbyRequest(string GameType, int Capacity);
+
+public sealed record PrivateLobbyDto(
+    Guid Id,
+    string Name,
+    string GameType,
+    int Capacity,
+    int Count,
+    bool IsPrivate,
+    bool IsOwner);
+
+public sealed record LobbyClosedDto(Guid LobbyId, string Reason);
+
+public sealed record LobbyOperationResult<T>(T? Value, string? Error, int StatusCode)
+{
+    public static LobbyOperationResult<T> Ok(T value) => new(value, null, 200);
+    public static LobbyOperationResult<T> Created(T value) => new(value, null, 201);
+    public static LobbyOperationResult<T> Fail(string error, int statusCode) => new(default, error, statusCode);
+}
 
 public sealed record JoinResult(string? Rejection, CoordinationEffects? Effects)
 {
@@ -64,14 +88,17 @@ public sealed record JoinResult(string? Rejection, CoordinationEffects? Effects)
 /// </remarks>
 public sealed class LobbyManager
 {
+    private readonly MatchRegistry _matchRegistry;
     private readonly MatchManager _matches;
-    private readonly Dictionary<Guid, LobbyRoom> _lobbies = [];
+    private readonly ConcurrentDictionary<Guid, LobbyRoom> _lobbies = new();
+    private readonly object _registryGate = new();
 
     public LobbyManager(
         MatchRegistry matchRegistry,
         MatchManager matches,
         IEnumerable<LobbyInstanceConfig> instances)
     {
+        _matchRegistry = matchRegistry;
         _matches = matches;
 
         foreach (var instance in instances)
@@ -100,7 +127,9 @@ public sealed class LobbyManager
                 instance.GameType,
                 instance.Name,
                 instance.Capacity,
-                instance.IsPrivate);
+                instance.IsPrivate,
+                instance.CreatedByUserId,
+                instance.IsDisposable);
         }
     }
 
@@ -117,6 +146,10 @@ public sealed class LobbyManager
             await session.Gate.WaitAsync().ConfigureAwait(false);
             try
             {
+                if (lobby.Cancelled || !_lobbies.ContainsKey(lobbyId))
+                {
+                    return JoinResult.Rejected("Unknown lobby");
+                }
                 if (session.Room is MatchRoom)
                 {
                     return JoinResult.Rejected("Already in a match");
@@ -185,6 +218,11 @@ public sealed class LobbyManager
             await lobby.Gate.WaitAsync().ConfigureAwait(false);
             try
             {
+                if (lobby.Cancelled)
+                {
+                    continue;
+                }
+
                 result.Add(new LobbyListDto(
                     lobby.Id,
                     lobby.Name,
@@ -202,18 +240,265 @@ public sealed class LobbyManager
         return result;
     }
 
-    // Caller holds lobby.Gate and session.Gate.
-    internal Task<CoordinationEffects> LeaveInRoomAsync(Session session, LobbyRoom lobby)
+    public async Task<IReadOnlyList<PrivateLobbyDto>> ListMineAsync(int userId)
     {
+        var result = new List<PrivateLobbyDto>();
+        foreach (var lobby in _lobbies.Values)
+        {
+            if (lobby.CreatedByUserId != userId || !lobby.IsDisposable)
+            {
+                continue;
+            }
+
+            await lobby.Gate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (lobby.Cancelled)
+                {
+                    continue;
+                }
+
+                result.Add(new PrivateLobbyDto(
+                    lobby.Id,
+                    lobby.Name,
+                    lobby.GameType,
+                    lobby.Capacity,
+                    lobby.Members.Count,
+                    lobby.IsPrivate,
+                    IsOwner: true));
+            }
+            finally
+            {
+                lobby.Gate.Release();
+            }
+        }
+
+        return result;
+    }
+
+    public async Task<LobbyListDto?> GetAsync(Guid lobbyId)
+    {
+        if (!_lobbies.TryGetValue(lobbyId, out var lobby))
+        {
+            return null;
+        }
+
+        await lobby.Gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (lobby.Cancelled)
+            {
+                return null;
+            }
+
+            return new LobbyListDto(
+                lobby.Id,
+                lobby.Name,
+                lobby.GameType,
+                lobby.Capacity,
+                lobby.Members.Count,
+                lobby.IsPrivate);
+        }
+        finally
+        {
+            lobby.Gate.Release();
+        }
+    }
+
+    public LobbyOperationResult<PrivateLobbyDto> CreatePrivate(int userId, string gameType, int capacity)
+    {
+        if (string.IsNullOrWhiteSpace(gameType))
+        {
+            return LobbyOperationResult<PrivateLobbyDto>.Fail("Game type is required.", 400);
+        }
+
+        if (!_matchRegistry.TryGetDefinition(gameType, out var definition))
+        {
+            return LobbyOperationResult<PrivateLobbyDto>.Fail("Unknown game type.", 400);
+        }
+
+        if (capacity < definition.MinPlayers || capacity > definition.MaxPlayers)
+        {
+            return LobbyOperationResult<PrivateLobbyDto>.Fail(
+                $"Capacity must be between {definition.MinPlayers} and {definition.MaxPlayers} for '{gameType}'.",
+                400);
+        }
+
+        lock (_registryGate)
+        {
+            var existing = _lobbies.Values.FirstOrDefault(l =>
+                l.IsDisposable && l.CreatedByUserId == userId && !l.Cancelled);
+            if (existing is not null)
+            {
+                return LobbyOperationResult<PrivateLobbyDto>.Fail(
+                    "You already have a private lobby.",
+                    409);
+            }
+
+            var id = Guid.NewGuid();
+            var name = $"{FormatGameTypeName(gameType)} private ({capacity} players)";
+            var lobby = new LobbyRoom(
+                id,
+                gameType,
+                name,
+                capacity,
+                isPrivate: true,
+                createdByUserId: userId,
+                isDisposable: true);
+
+            if (!_lobbies.TryAdd(id, lobby))
+            {
+                return LobbyOperationResult<PrivateLobbyDto>.Fail("Could not create lobby.", 500);
+            }
+
+            return LobbyOperationResult<PrivateLobbyDto>.Created(new PrivateLobbyDto(
+                id,
+                name,
+                gameType,
+                capacity,
+                0,
+                true,
+                IsOwner: true));
+        }
+    }
+
+    public async Task<LobbyOperationResult<CoordinationEffects?>> CancelAsync(int userId, Guid lobbyId)
+    {
+        if (!_lobbies.TryGetValue(lobbyId, out var lobby))
+        {
+            return LobbyOperationResult<CoordinationEffects?>.Fail("Lobby not found.", 404);
+        }
+
+        await lobby.Gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (!_lobbies.TryGetValue(lobbyId, out var current) || !ReferenceEquals(current, lobby) || lobby.Cancelled)
+            {
+                return LobbyOperationResult<CoordinationEffects?>.Fail("Lobby not found.", 404);
+            }
+
+            if (!lobby.IsDisposable || lobby.CreatedByUserId != userId)
+            {
+                // Hide existence/ownership details for non-owners and non-cancellable lobbies.
+                return LobbyOperationResult<CoordinationEffects?>.Fail("Lobby not found.", 404);
+            }
+
+            var effects = new CoordinationEffects();
+            var group = lobby.Id.ToString();
+            var members = lobby.Members.OrderBy(p => p.ConnectionId, StringComparer.Ordinal).ToList();
+            var held = new List<Session>();
+            try
+            {
+                foreach (var member in members)
+                {
+                    await member.Gate.WaitAsync().ConfigureAwait(false);
+                    held.Add(member);
+                }
+
+                foreach (var member in members)
+                {
+                    if (ReferenceEquals(member.Room, lobby))
+                    {
+                        lobby.Remove(member);
+                        member.Room = null;
+                        effects.RemoveFromGroup(member.ConnectionId, group);
+                        effects.LobbyClosed(member.ConnectionId, lobby.Id, "cancelled");
+                    }
+                }
+
+                lobby.Cancelled = true;
+                _lobbies.TryRemove(new KeyValuePair<Guid, LobbyRoom>(lobby.Id, lobby));
+            }
+            finally
+            {
+                for (var i = held.Count - 1; i >= 0; i--)
+                {
+                    held[i].Gate.Release();
+                }
+            }
+
+            return LobbyOperationResult<CoordinationEffects?>.Ok(effects);
+        }
+        finally
+        {
+            lobby.Gate.Release();
+        }
+    }
+
+    // Caller holds lobby.Gate and session.Gate.
+    internal async Task<CoordinationEffects> LeaveInRoomAsync(Session session, LobbyRoom lobby)
+    {
+        var group = lobby.Id.ToString();
+        var effects = new CoordinationEffects();
+
+        var isHostLeaving = lobby.IsDisposable
+            && lobby.CreatedByUserId is not null
+            && session.UserId == lobby.CreatedByUserId;
+
+        if (isHostLeaving)
+        {
+            // Host leaving before match start cancels the private lobby.
+            lobby.Remove(session);
+            session.Room = null;
+            effects.RemoveFromGroup(session.ConnectionId, group);
+
+            var others = lobby.Members
+                .Where(m => !ReferenceEquals(m, session))
+                .OrderBy(m => m.ConnectionId, StringComparer.Ordinal)
+                .ToList();
+            var held = new List<Session>();
+            try
+            {
+                foreach (var member in others)
+                {
+                    await member.Gate.WaitAsync().ConfigureAwait(false);
+                    held.Add(member);
+                }
+
+                foreach (var member in others)
+                {
+                    if (ReferenceEquals(member.Room, lobby))
+                    {
+                        lobby.Remove(member);
+                        member.Room = null;
+                        effects.RemoveFromGroup(member.ConnectionId, group);
+                        effects.LobbyClosed(member.ConnectionId, lobby.Id, "host_left");
+                    }
+                }
+
+                lobby.Cancelled = true;
+                _lobbies.TryRemove(new KeyValuePair<Guid, LobbyRoom>(lobby.Id, lobby));
+            }
+            finally
+            {
+                for (var i = held.Count - 1; i >= 0; i--)
+                {
+                    held[i].Gate.Release();
+                }
+            }
+
+            return effects;
+        }
+
         lobby.Remove(session);
         session.Room = null;
-
-        var effects = new CoordinationEffects();
-        var group = lobby.Id.ToString();
         effects.RemoveFromGroup(session.ConnectionId, group);
+
+        if (lobby.IsDisposable && lobby.Members.Count == 0)
+        {
+            lobby.Cancelled = true;
+            _lobbies.TryRemove(new KeyValuePair<Guid, LobbyRoom>(lobby.Id, lobby));
+            return effects;
+        }
+
         effects.LobbyUpdated(lobby.State);
-        return Task.FromResult(effects);
+        return effects;
     }
+
+    private static string FormatGameTypeName(string gameType) =>
+        string.IsNullOrEmpty(gameType)
+            ? gameType
+            : char.ToUpperInvariant(gameType[0]) + gameType[1..];
 
     // Caller holds lobby.Gate and joiner.Gate.
     private async Task TransitionToMatchAsync(
@@ -246,7 +531,17 @@ public sealed class LobbyManager
             {
                 player.Room = room;
             }
-            lobby.Clear();
+
+            if (lobby.IsDisposable)
+            {
+                lobby.Cancelled = true;
+                _lobbies.TryRemove(new KeyValuePair<Guid, LobbyRoom>(lobby.Id, lobby));
+            }
+            else
+            {
+                lobby.Clear();
+            }
+
             _matches.Publish(room);
 
             var group = lobby.Id.ToString();
