@@ -4,7 +4,8 @@ import { useAuth } from "../auth/AuthContext";
 import LeaderboardPanel from "../components/LeaderboardPanel";
 import { errorMessage, getLobbies } from "../lib/api";
 import type { LobbyDto } from "../lib/api";
-import { GameClient } from "../lib/protocol";
+import { notifyUnauthorized } from "../lib/auth";
+import { GameClient, isUnauthorizedError } from "../lib/protocol";
 
 const GUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -128,6 +129,10 @@ export default function Lobby() {
       const lobby = await client.createPrivateLobby(createGameType, createCapacity);
       navigate(gameRoute(lobby.gameType, lobby.id));
     } catch (err) {
+      if (isUnauthorizedError(err)) {
+        notifyUnauthorized();
+        return;
+      }
       setCreateError(errorMessage(err));
       setCreating(false);
     } finally {

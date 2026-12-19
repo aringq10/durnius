@@ -121,7 +121,9 @@ export type DurniusMove =
 
 // --- Transport --------------------------------------------------------------
 
-function isUnauthorizedError(error: unknown): boolean {
+const RECONNECT_DELAYS_MS = [0, 2000, 10000, 30000];
+
+export function isUnauthorizedError(error: unknown): boolean {
   if (error instanceof HttpError) {
     return error.statusCode === 401 || error.statusCode === 403;
   }
@@ -141,7 +143,14 @@ export class GameClient {
       .withUrl(`${API_URL}/hubs/lobby`, {
         accessTokenFactory: () => getToken() ?? "",
       })
-      .withAutomaticReconnect()
+      .withAutomaticReconnect({
+        nextRetryDelayInMilliseconds(retryContext) {
+          if (isUnauthorizedError(retryContext.retryReason)) {
+            return null;
+          }
+          return RECONNECT_DELAYS_MS[retryContext.previousRetryCount] ?? null;
+        },
+      })
       .configureLogging(LogLevel.Warning)
       .build();
   }

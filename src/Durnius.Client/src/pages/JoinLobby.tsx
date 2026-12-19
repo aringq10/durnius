@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { errorMessage } from "../lib/api";
-import { GameClient } from "../lib/protocol";
+import { notifyUnauthorized } from "../lib/auth";
+import { GameClient, isUnauthorizedError } from "../lib/protocol";
 
 const GUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -37,9 +38,12 @@ export default function JoinLobby() {
         }
         navigate(gameRoute(lobby.gameType, lobby.id), { replace: true });
       } catch (err) {
-        if (!cancelled) {
-          setError(errorMessage(err));
+        if (cancelled) return;
+        if (isUnauthorizedError(err)) {
+          notifyUnauthorized();
+          return;
         }
+        setError(errorMessage(err));
       } finally {
         await client.stop();
       }
