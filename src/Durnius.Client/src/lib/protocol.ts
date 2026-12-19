@@ -98,6 +98,7 @@ export interface DurniusStateDto {
   hand: CardDto[];
   cardCounts: number[];
   table: DurniusPlayedCardDto[];
+  passedAttackers: number[];
   deckCount: number;
   trumpSuit: Suit;
   trumpCard: CardDto;

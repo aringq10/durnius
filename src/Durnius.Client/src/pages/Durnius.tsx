@@ -68,7 +68,7 @@ export default function Durnius() {
     setRound(next.lastRound);
     setSelectedCard(null);
     setSelectedAttack(null);
-    setPassed(false);
+    setPassed(next.passedAttackers.includes(next.you));
     setNotice(null);
   }
 
@@ -121,9 +121,15 @@ export default function Durnius() {
   }
 
   const table = game?.table ?? [];
-  const isAttacker = game !== null && game.currentAttacker === game.you;
+  // Any non-defender with cards may add to an attack or pass. The main
+  // attacker is the player who opens the round (currentAttacker).
+  const isAttacker =
+    game !== null &&
+    game.you !== game.currentDefender &&
+    !game.finishedPlayers.includes(game.you);
+  const isMainAttacker = game !== null && game.currentAttacker === game.you;
   const isDefender = game !== null && game.currentDefender === game.you;
-  const waitingForAttack = isAttacker && table.length === 0;
+  const waitingForAttack = isMainAttacker && table.length === 0;
   const selectedAttackEntry = selectedAttack
     ? table.find(
         (played) =>
@@ -134,6 +140,7 @@ export default function Durnius() {
 
   const canAttack =
     isAttacker &&
+    (waitingForAttack || table.length > 0) &&
     selectedCard !== null &&
     table.length < MAX_TABLE_CARDS &&
     canAddAttack(selectedCard, table);
@@ -149,7 +156,8 @@ export default function Durnius() {
     table.length > 0 &&
     table.every((played) => played.defenseCard === null) &&
     table.some((played) => played.attackCard.value === selectedCard.value);
-  const canPass = isAttacker && table.length > 0 && !passed;
+  const youPassed = game?.passedAttackers.includes(game.you) ?? false;
+  const canPass = isAttacker && table.length > 0 && !youPassed && !passed;
   const actionsDisabled = busy || winner !== null;
 
   let status: string;
@@ -160,8 +168,9 @@ export default function Durnius() {
   } else if (waitingForAttack) {
     status = "You open the round. Pick a card from your hand to attack.";
   } else if (isAttacker) {
-    status =
-      "Add another card of a matching rank, or pass if you are done attacking.";
+    status = youPassed
+      ? "You have passed on this attack. Wait for the other attackers or the defender."
+      : "Add another card of a matching rank, or pass if you are done attacking.";
   } else if (isDefender) {
     status =
       "Pick an undefended attack card, then beat it with your hand — or transfer or take.";
