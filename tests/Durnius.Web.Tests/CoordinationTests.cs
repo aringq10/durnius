@@ -1,4 +1,6 @@
+using Durnius.Web.Features.Lobby;
 using Durnius.Web.Features.Multiplayer;
+using Microsoft.AspNetCore.Mvc;
 using Xunit;
 
 namespace Durnius.Web.Tests;
@@ -9,6 +11,14 @@ public sealed class CoordinationCollection;
 [Collection("Coordination")]
 public sealed class CoordinationTests
 {
+    private static readonly Guid DuoLobbyId = Guid.Parse("00000000-0000-0000-0000-0000000000d2");
+    private static readonly Guid OtherLobbyId = Guid.Parse("00000000-0000-0000-0000-0000000000d3");
+    private static readonly Guid TrioLobbyId = Guid.Parse("00000000-0000-0000-0000-0000000000d4");
+    private static readonly Guid Flex2LobbyId = Guid.Parse("00000000-0000-0000-0000-0000000000f2");
+    private static readonly Guid Flex3LobbyId = Guid.Parse("00000000-0000-0000-0000-0000000000f3");
+    private static readonly Guid Flex4LobbyId = Guid.Parse("00000000-0000-0000-0000-0000000000f4");
+    private static readonly Guid PrivateFlex4LobbyId = Guid.Parse("00000000-0000-0000-0000-0000000000b4");
+
     private static (LobbyManager Lobby, MatchManager Match, MultiplayerCoordinator Coordinator, SessionStore Sessions)
         NewSystem()
     {
@@ -17,9 +27,20 @@ public sealed class CoordinationTests
         var registry = new MatchRegistry()
             .Register<DuelMatch>("duo")
             .Register<OtherDuelMatch>("other")
-            .Register<TrioMatch>("trio");
+            .Register<TrioMatch>("trio")
+            .Register<FlexibleMatch>("flex");
         var matches = new MatchManager(registry);
-        var lobby = new LobbyManager(registry, matches);
+        var lobbies = new[]
+        {
+            new LobbyInstanceConfig(DuoLobbyId, "duo", "Duo (2 players)", 2, false),
+            new LobbyInstanceConfig(OtherLobbyId, "other", "Other (2 players)", 2, false),
+            new LobbyInstanceConfig(TrioLobbyId, "trio", "Trio (3 players)", 3, false),
+            new LobbyInstanceConfig(Flex2LobbyId, "flex", "Flex (2 players)", 2, false),
+            new LobbyInstanceConfig(Flex3LobbyId, "flex", "Flex (3 players)", 3, false),
+            new LobbyInstanceConfig(Flex4LobbyId, "flex", "Flex (4 players)", 4, false),
+            new LobbyInstanceConfig(PrivateFlex4LobbyId, "flex", "Flex private (4 players)", 4, true),
+        };
+        var lobby = new LobbyManager(registry, matches, lobbies);
         return (lobby, matches, new MultiplayerCoordinator(lobby, matches), new SessionStore());
     }
 
@@ -31,8 +52,8 @@ public sealed class CoordinationTests
     private static async Task<(CoordinationEffects A, CoordinationEffects B)> FillDuo(
         LobbyManager lobby, Session a, Session b)
     {
-        var first = await lobby.JoinAsync(a, "duo");
-        var second = await lobby.JoinAsync(b, "duo");
+        var first = await lobby.JoinAsync(a, DuoLobbyId);
+        var second = await lobby.JoinAsync(b, DuoLobbyId);
         Assert.Null(first.Rejection);
         Assert.Null(second.Rejection);
         return (first.Effects!, second.Effects!);
@@ -44,8 +65,8 @@ public sealed class CoordinationTests
         var (lobby, _, _, _) = NewSystem();
         var session = S("c1");
 
-        var first = await lobby.JoinAsync(session, "duo");
-        var second = await lobby.JoinAsync(session, "other");
+        var first = await lobby.JoinAsync(session, DuoLobbyId);
+        var second = await lobby.JoinAsync(session, OtherLobbyId);
 
         Assert.Null(first.Rejection);
         Assert.Equal("Already in another lobby", second.Rejection);
@@ -58,8 +79,8 @@ public sealed class CoordinationTests
         var session = S("c1");
 
         var results = await Task.WhenAll(
-            lobby.JoinAsync(session, "duo"),
-            lobby.JoinAsync(session, "other"));
+            lobby.JoinAsync(session, DuoLobbyId),
+            lobby.JoinAsync(session, OtherLobbyId));
 
         Assert.Single(results, r => r.Rejection is null);
         Assert.Single(results, r => r.Rejection is not null);
@@ -73,14 +94,14 @@ public sealed class CoordinationTests
         var b = S("b");
 
         await FillDuo(lobby, a, b);
-        Assert.Equal("Already in a match", (await lobby.JoinAsync(a, "duo")).Rejection);
+        Assert.Equal("Already in a match", (await lobby.JoinAsync(a, DuoLobbyId)).Rejection);
 
 
         var c = S("c", "duplicate");
-        Assert.Null((await lobby.JoinAsync(c, "trio")).Rejection);
-        Assert.Equal("Already in another lobby", (await lobby.JoinAsync(c, "trio")).Rejection);
-        Assert.Equal("Already in this lobby", (await lobby.JoinAsync(S("d", "duplicate"), "trio")).Rejection);
-        Assert.Equal("Unknown lobby", (await lobby.JoinAsync(S("e"), "missing")).Rejection);
+        Assert.Null((await lobby.JoinAsync(c, TrioLobbyId)).Rejection);
+        Assert.Equal("Already in another lobby", (await lobby.JoinAsync(c, TrioLobbyId)).Rejection);
+        Assert.Equal("Already in this lobby", (await lobby.JoinAsync(S("d", "duplicate"), TrioLobbyId)).Rejection);
+        Assert.Equal("Unknown lobby", (await lobby.JoinAsync(S("e"), Guid.Parse("00000000-0000-0000-0000-00000000dead"))).Rejection);
     }
 
     [Fact]
@@ -108,8 +129,8 @@ public sealed class CoordinationTests
         // The lobby is reusable immediately for the next game.
         var c = S("c");
         var d = S("d", "Dora");
-        var nextFirst = await lobby.JoinAsync(c, "duo");
-        var nextSecond = await lobby.JoinAsync(d, "duo");
+        var nextFirst = await lobby.JoinAsync(c, DuoLobbyId);
+        var nextSecond = await lobby.JoinAsync(d, DuoLobbyId);
         Assert.Equal(1, Effect<LobbyUpdateEffect>(nextFirst.Effects)!.Update.Count);
         var nextResponse = Effect<ResponseEffect>(nextSecond.Effects);
         Assert.NotNull(nextResponse);
@@ -189,16 +210,16 @@ public sealed class CoordinationTests
     {
         var (lobby, _, coordinator, _) = NewSystem();
         var session = S("a");
-        await lobby.JoinAsync(session, "trio");
+        await lobby.JoinAsync(session, TrioLobbyId);
 
         var effects = await coordinator.DisconnectAsync(session);
 
         var update = Effect<LobbyUpdateEffect>(effects);
         Assert.NotNull(update);
-        Assert.Equal("trio", update.LobbyName);
+        Assert.Equal(TrioLobbyId.ToString(), update.LobbyId);
         Assert.Equal(0, update.Update.Count);
         Assert.Null(await lobby.LeaveAsync(session));
-        Assert.Null((await lobby.JoinAsync(session, "duo")).Rejection);
+        Assert.Null((await lobby.JoinAsync(session, DuoLobbyId)).Rejection);
     }
 
     [Fact]
@@ -245,13 +266,13 @@ public sealed class CoordinationTests
         {
             var (lobby, matches, coordinator, _) = NewSystem();
             var session = S("racer");
-            await lobby.JoinAsync(session, "trio");
+            await lobby.JoinAsync(session, TrioLobbyId);
 
             using var start = new ManualResetEventSlim();
             var join = Task.Run(async () =>
             {
                 start.Wait();
-                return await lobby.JoinAsync(session, "duo");
+                return await lobby.JoinAsync(session, DuoLobbyId);
             });
             var disconnect = Task.Run(async () =>
             {
@@ -274,19 +295,19 @@ public sealed class CoordinationTests
             var a = S("a");
             var b = S("b");
             var c = S("c");
-            await lobby.JoinAsync(a, "trio");
-            await lobby.JoinAsync(b, "trio");
+            await lobby.JoinAsync(a, TrioLobbyId);
+            await lobby.JoinAsync(b, TrioLobbyId);
 
             using var start = new ManualResetEventSlim();
             var fill = Task.Run(async () =>
             {
                 start.Wait();
-                return await lobby.JoinAsync(c, "trio");
+                return await lobby.JoinAsync(c, TrioLobbyId);
             });
             var racer = Task.Run(async () =>
             {
                 start.Wait();
-                return await lobby.JoinAsync(a, "duo");
+                return await lobby.JoinAsync(a, DuoLobbyId);
             });
             start.Set();
 
@@ -310,5 +331,155 @@ public sealed class CoordinationTests
         Assert.False(sessions.Remove(old));
         Assert.Same(newer, sessions.Get("c1"));
         Assert.Equal(1, sessions.Count);
+    }
+
+    [Fact]
+    public async Task JoinByGuidWorksForPublicAndPrivateLobbies()
+    {
+        var (lobby, _, _, _) = NewSystem();
+
+        var publicJoin = await lobby.JoinAsync(S("pub"), Flex2LobbyId);
+        Assert.Null(publicJoin.Rejection);
+        var publicUpdate = Effect<LobbyUpdateEffect>(publicJoin.Effects);
+        Assert.NotNull(publicUpdate);
+        Assert.Equal(Flex2LobbyId, publicUpdate.Update.Id);
+        Assert.False(publicUpdate.Update.IsPrivate);
+        Assert.Equal("flex", publicUpdate.Update.GameType);
+
+        var privateJoin = await lobby.JoinAsync(S("priv"), PrivateFlex4LobbyId);
+        Assert.Null(privateJoin.Rejection);
+        var privateUpdate = Effect<LobbyUpdateEffect>(privateJoin.Effects);
+        Assert.NotNull(privateUpdate);
+        Assert.Equal(PrivateFlex4LobbyId, privateUpdate.Update.Id);
+        Assert.True(privateUpdate.Update.IsPrivate);
+        Assert.Equal("Flex private (4 players)", privateUpdate.Update.Name);
+    }
+
+    [Fact]
+    public async Task UnknownGuidIsRejected()
+    {
+        var (lobby, _, _, _) = NewSystem();
+
+        var result = await lobby.JoinAsync(S("x"), Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffffff"));
+
+        Assert.Equal("Unknown lobby", result.Rejection);
+    }
+
+    [Fact]
+    public async Task DurniusStyleLobbiesStartOnlyAtConfiguredCapacity()
+    {
+        var (lobby, matches, _, _) = NewSystem();
+
+        var a = S("a");
+        var b = S("b");
+        var c = S("c");
+        var d = S("d");
+
+        Assert.Null(Effect<ResponseEffect>((await lobby.JoinAsync(a, Flex3LobbyId)).Effects));
+        Assert.Null(Effect<ResponseEffect>((await lobby.JoinAsync(b, Flex3LobbyId)).Effects));
+        var third = await lobby.JoinAsync(c, Flex3LobbyId);
+        var response = Effect<ResponseEffect>(third.Effects);
+        Assert.NotNull(response);
+        Assert.Equal(["a", "b", "c"], [.. TestState.LastOptions!.Select(p => p.ConnectionId)]);
+
+        // 4-player lobby should not start at 3.
+        Assert.Null(Effect<ResponseEffect>((await lobby.JoinAsync(S("p1"), Flex4LobbyId)).Effects));
+        Assert.Null(Effect<ResponseEffect>((await lobby.JoinAsync(S("p2"), Flex4LobbyId)).Effects));
+        Assert.Null(Effect<ResponseEffect>((await lobby.JoinAsync(S("p3"), Flex4LobbyId)).Effects));
+        Assert.Null(matches.GetMatchId("p1"));
+        var fourth = await lobby.JoinAsync(S("p4"), Flex4LobbyId);
+        Assert.NotNull(Effect<ResponseEffect>(fourth.Effects));
+        Assert.Equal(4, TestState.LastOptions!.Count);
+    }
+
+    [Fact]
+    public async Task MultipleLobbiesForSameGameTypeCoexistIndependently()
+    {
+        var (lobby, matches, _, _) = NewSystem();
+
+        var a = S("a");
+        var b = S("b");
+        await lobby.JoinAsync(a, Flex2LobbyId);
+        await lobby.JoinAsync(b, Flex2LobbyId); // fills 2-player lobby
+
+        // 3-player lobby of same game type is independent and still waiting.
+        var c = S("c");
+        var d = S("d");
+        var cJoin = await lobby.JoinAsync(c, Flex3LobbyId);
+        var dJoin = await lobby.JoinAsync(d, Flex3LobbyId);
+        Assert.Null(Effect<ResponseEffect>(cJoin.Effects));
+        Assert.Null(Effect<ResponseEffect>(dJoin.Effects));
+        Assert.Null(matches.GetMatchId("c"));
+        Assert.Null(matches.GetMatchId("d"));
+        Assert.NotNull(matches.GetMatchId("a")); // from the 2-player lobby
+    }
+
+    [Fact]
+    public async Task PrivateLobbyIsHiddenFromPublicListButJoinableById()
+    {
+        var (lobby, _, _, _) = NewSystem();
+
+        var publicLobbies = await lobby.ListPublicAsync();
+
+        Assert.DoesNotContain(publicLobbies, l => l.Id == PrivateFlex4LobbyId);
+        Assert.Contains(publicLobbies, l => l.Id == Flex4LobbyId);
+
+        var join = await lobby.JoinAsync(S("secret"), PrivateFlex4LobbyId);
+        Assert.Null(join.Rejection);
+        Assert.True(Effect<LobbyUpdateEffect>(join.Effects)!.Update.IsPrivate);
+    }
+
+    [Fact]
+    public async Task ListLobbiesEndpointReturnsOnlyPublicLobbies()
+    {
+        var (lobby, _, _, _) = NewSystem();
+        var controller = new LobbyController(lobby);
+
+        var result = await controller.Get(null);
+
+        var ok = Assert.IsType<OkObjectResult>(result);
+        var items = Assert.IsAssignableFrom<IEnumerable<LobbyListDto>>(ok.Value).ToList();
+        Assert.DoesNotContain(items, l => l.IsPrivate);
+        Assert.Contains(items, l => l.Id == DuoLobbyId && l.GameType == "duo" && l.Capacity == 2 && l.Name == "Duo (2 players)");
+        Assert.Contains(items, l => l.Id == Flex3LobbyId && l.GameType == "flex" && l.Capacity == 3);
+        Assert.All(items, l => Assert.False(l.IsPrivate));
+    }
+
+    [Fact]
+    public async Task ListLobbiesEndpointCanFilterByGameType()
+    {
+        var (lobby, _, _, _) = NewSystem();
+        var controller = new LobbyController(lobby);
+
+        var result = await controller.Get("flex");
+
+        var ok = Assert.IsType<OkObjectResult>(result);
+        var items = Assert.IsAssignableFrom<IEnumerable<LobbyListDto>>(ok.Value).ToList();
+        Assert.NotEmpty(items);
+        Assert.All(items, l => Assert.Equal("flex", l.GameType));
+        Assert.DoesNotContain(items, l => l.Id == PrivateFlex4LobbyId);
+    }
+
+    [Fact]
+    public void InvalidLobbyConfigIsRejected()
+    {
+        var registry = new MatchRegistry().Register<FlexibleMatch>("flex");
+        var matches = new MatchManager(registry);
+
+        Assert.Throws<ArgumentException>(() => new LobbyManager(registry, matches,
+        [
+            new LobbyInstanceConfig(Guid.Parse("00000000-0000-0000-0000-000000000001"), "flex", "bad", 1, false)
+        ]));
+
+        Assert.Throws<ArgumentException>(() => new LobbyManager(registry, matches,
+        [
+            new LobbyInstanceConfig(Guid.Parse("00000000-0000-0000-0000-000000000001"), "missing", "bad", 2, false)
+        ]));
+
+        Assert.Throws<ArgumentException>(() => new LobbyManager(registry, matches,
+        [
+            new LobbyInstanceConfig(Guid.Parse("00000000-0000-0000-0000-000000000001"), "flex", "a", 2, false),
+            new LobbyInstanceConfig(Guid.Parse("00000000-0000-0000-0000-000000000001"), "flex", "b", 3, false)
+        ]));
     }
 }

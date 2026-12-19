@@ -1,20 +1,50 @@
 namespace Durnius.Web.Features.Multiplayer;
 
-public record LobbyState(string Name, int Capacity, int Count, IReadOnlyList<MatchPlayer> Players);
+public record LobbyState(
+    Guid Id,
+    string GameType,
+    string Name,
+    int Capacity,
+    int Count,
+    IReadOnlyList<MatchPlayer> Players,
+    bool IsPrivate);
 
 public record LobbyUpdateDto
 {
+    public Guid Id { get; init; }
+    public string Name { get; init; }
+    public string GameType { get; init; }
     public int Capacity { get; init; }
     public int Count { get; init; }
     public IReadOnlyList<string> Players { get; init; }
+    public bool IsPrivate { get; init; }
 
     public LobbyUpdateDto(LobbyState state)
     {
+        Id = state.Id;
+        Name = state.Name;
+        GameType = state.GameType;
         Capacity = state.Capacity;
         Count = state.Count;
         Players = state.Players.Select(player => player.Username).ToList();
+        IsPrivate = state.IsPrivate;
     }
 }
+
+public record LobbyListDto(
+    Guid Id,
+    string Name,
+    string GameType,
+    int Capacity,
+    int Count,
+    bool IsPrivate);
+
+public sealed record LobbyInstanceConfig(
+    Guid Id,
+    string GameType,
+    string Name,
+    int Capacity,
+    bool IsPrivate);
 
 public sealed record JoinResult(string? Rejection, CoordinationEffects? Effects)
 {
@@ -35,21 +65,48 @@ public sealed record JoinResult(string? Rejection, CoordinationEffects? Effects)
 public sealed class LobbyManager
 {
     private readonly MatchManager _matches;
-    private readonly Dictionary<string, LobbyRoom> _lobbies = [];
+    private readonly Dictionary<Guid, LobbyRoom> _lobbies = [];
 
-    public LobbyManager(MatchRegistry matchRegistry, MatchManager matches)
+    public LobbyManager(
+        MatchRegistry matchRegistry,
+        MatchManager matches,
+        IEnumerable<LobbyInstanceConfig> instances)
     {
         _matches = matches;
 
-        foreach (var (name, capacity) in matchRegistry.GetAll())
+        foreach (var instance in instances)
         {
-            _lobbies[name] = new LobbyRoom(name, capacity);
+            if (_lobbies.ContainsKey(instance.Id))
+            {
+                throw new ArgumentException($"Duplicate lobby id '{instance.Id}'.", nameof(instances));
+            }
+
+            if (!matchRegistry.TryGetDefinition(instance.GameType, out var definition))
+            {
+                throw new ArgumentException(
+                    $"Unknown game type '{instance.GameType}' for lobby '{instance.Id}'.",
+                    nameof(instances));
+            }
+
+            if (instance.Capacity < definition.MinPlayers || instance.Capacity > definition.MaxPlayers)
+            {
+                throw new ArgumentException(
+                    $"Lobby '{instance.Id}' capacity {instance.Capacity} is not allowed for game type '{instance.GameType}' ({definition.MinPlayers}-{definition.MaxPlayers}).",
+                    nameof(instances));
+            }
+
+            _lobbies[instance.Id] = new LobbyRoom(
+                instance.Id,
+                instance.GameType,
+                instance.Name,
+                instance.Capacity,
+                instance.IsPrivate);
         }
     }
 
-    public async Task<JoinResult> JoinAsync(Session session, string lobbyName)
+    public async Task<JoinResult> JoinAsync(Session session, Guid lobbyId)
     {
-        if (!_lobbies.TryGetValue(lobbyName, out var lobby))
+        if (!_lobbies.TryGetValue(lobbyId, out var lobby))
         {
             return JoinResult.Rejected("Unknown lobby");
         }
@@ -82,14 +139,15 @@ public sealed class LobbyManager
                 Response? initialResponse = null;
                 if (startsMatch)
                 {
-                    (room, initialResponse) = _matches.Create(lobby.Name, players);
+                    (room, initialResponse) = _matches.Create(lobby.GameType, players);
                 }
 
                 lobby.Add(session);
                 session.Room = lobby;
 
                 var effects = new CoordinationEffects();
-                effects.AddToGroup(session.ConnectionId, lobby.Name);
+                var group = lobby.Id.ToString();
+                effects.AddToGroup(session.ConnectionId, group);
                 effects.LobbyUpdated(lobby.State);
 
                 if (startsMatch)
@@ -114,6 +172,36 @@ public sealed class LobbyManager
     public Task<CoordinationEffects?> LeaveAsync(Session session) =>
         session.RunInRoomAsync<LobbyRoom, CoordinationEffects>(lobby => LeaveInRoomAsync(session, lobby));
 
+    public async Task<IReadOnlyList<LobbyListDto>> ListPublicAsync()
+    {
+        var result = new List<LobbyListDto>();
+        foreach (var lobby in _lobbies.Values)
+        {
+            if (lobby.IsPrivate)
+            {
+                continue;
+            }
+
+            await lobby.Gate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                result.Add(new LobbyListDto(
+                    lobby.Id,
+                    lobby.Name,
+                    lobby.GameType,
+                    lobby.Capacity,
+                    lobby.Members.Count,
+                    lobby.IsPrivate));
+            }
+            finally
+            {
+                lobby.Gate.Release();
+            }
+        }
+
+        return result;
+    }
+
     // Caller holds lobby.Gate and session.Gate.
     internal Task<CoordinationEffects> LeaveInRoomAsync(Session session, LobbyRoom lobby)
     {
@@ -121,7 +209,8 @@ public sealed class LobbyManager
         session.Room = null;
 
         var effects = new CoordinationEffects();
-        effects.RemoveFromGroup(session.ConnectionId, lobby.Name);
+        var group = lobby.Id.ToString();
+        effects.RemoveFromGroup(session.ConnectionId, group);
         effects.LobbyUpdated(lobby.State);
         return Task.FromResult(effects);
     }
@@ -160,9 +249,10 @@ public sealed class LobbyManager
             lobby.Clear();
             _matches.Publish(room);
 
+            var group = lobby.Id.ToString();
             foreach (var player in players)
             {
-                effects.RemoveFromGroup(player.ConnectionId, lobby.Name);
+                effects.RemoveFromGroup(player.ConnectionId, group);
                 effects.AddToGroup(player.ConnectionId, room.Id.ToString());
             }
             effects.SendResponse(room.Id, initialResponse);

@@ -28,9 +28,15 @@ public class LobbyHub(
         return base.OnConnectedAsync();
     }
 
-    public async Task JoinLobby(string lobby)
+    public async Task JoinLobby(string lobbyId)
     {
-        var result = await _lobby.JoinAsync(_sessions.Get(Context), lobby);
+        if (!Guid.TryParse(lobbyId, out var id))
+        {
+            await Clients.Caller.SendAsync("JoinRejected", "Unknown lobby");
+            return;
+        }
+
+        var result = await _lobby.JoinAsync(_sessions.Get(Context), id);
 
         if (result.Rejection is { } rejection)
         {
@@ -92,7 +98,7 @@ public class LobbyHub(
                         await Groups.RemoveFromGroupAsync(remove.ConnectionId, remove.Group);
                         break;
                     case LobbyUpdateEffect update:
-                        await Clients.Group(update.LobbyName).SendAsync("LobbyUpdate", update.Update);
+                        await Clients.Group(update.LobbyId).SendAsync("LobbyUpdate", update.Update);
                         break;
                     case ResponseEffect response:
                         await SendResponse(response);

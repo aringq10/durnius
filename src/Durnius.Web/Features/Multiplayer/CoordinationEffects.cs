@@ -10,7 +10,7 @@ public sealed record AddToGroupEffect(string ConnectionId, string Group) : Coord
 
 public sealed record RemoveFromGroupEffect(string ConnectionId, string Group) : CoordinationEffect;
 
-public sealed record LobbyUpdateEffect(string LobbyName, LobbyUpdateDto Update) : CoordinationEffect;
+public sealed record LobbyUpdateEffect(string LobbyId, LobbyUpdateDto Update) : CoordinationEffect;
 
 public sealed record ResponseEffect(Guid MatchId, Response Response) : CoordinationEffect;
 
@@ -31,7 +31,7 @@ public sealed class CoordinationEffects
         _items.Add(new RemoveFromGroupEffect(connectionId, group));
 
     public void LobbyUpdated(LobbyState state) =>
-        _items.Add(new LobbyUpdateEffect(state.Name, new LobbyUpdateDto(state)));
+        _items.Add(new LobbyUpdateEffect(state.Id.ToString(), new LobbyUpdateDto(state)));
 
     public void SendResponse(Guid matchId, Response response) =>
         _items.Add(new ResponseEffect(matchId, response));

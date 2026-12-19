@@ -48,7 +48,8 @@ public class KarasMatch : ICreatableMatch<KarasMatch>
         _game = game;
     }
 
-    public static int Capacity => 2;
+    public static int MinPlayers => 2;
+    public static int MaxPlayers => 2;
 
     public static (KarasMatch, Response) Create(MatchOptions options)
     {
