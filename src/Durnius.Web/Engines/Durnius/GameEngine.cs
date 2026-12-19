@@ -129,6 +129,7 @@ public class GameEngine
     public int? GameWinner => _gameWinner;
     public int? GameLoser => _gameLoser;
     public IReadOnlyList<int> FinishedPlayers => _finishedPlayers.ToArray();
+    public IReadOnlyList<int> PassedAttackers => _passedAttackers.Order().ToArray();
 
     public IReadOnlyList<int> PlayerPlacements
     {

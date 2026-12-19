@@ -81,6 +81,7 @@ public sealed record DurniusStateDto
     public required DurniusCardDto TrumpCard { get; init; }
     public required int CurrentAttacker { get; init; }
     public required int CurrentDefender { get; init; }
+    public required IReadOnlyList<int> PassedAttackers { get; init; }
     public DurniusRoundResultDto? LastRound { get; init; }
     public required IReadOnlyList<int> FinishedPlayers { get; init; }
     public required IReadOnlyList<int> PlayerPlacements { get; init; }
@@ -265,6 +266,7 @@ public class DurniusMatch : ICreatableMatch<DurniusMatch>
         TrumpCard = new DurniusCardDto(_game.TrumpCard),
         CurrentAttacker = _game.CurrentAttacker,
         CurrentDefender = _game.CurrentDefender,
+        PassedAttackers = _game.PassedAttackers,
         LastRound = round is null ? null : new DurniusRoundResultDto(round),
         FinishedPlayers = _game.FinishedPlayers,
         PlayerPlacements = _game.PlayerPlacements,

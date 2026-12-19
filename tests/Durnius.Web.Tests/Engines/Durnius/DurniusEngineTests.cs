@@ -269,6 +269,7 @@ public sealed class DurniusGameEngineTests
         game.PlayAttack(0, clubsSix);
 
         Assert.Null(game.PassAttack(0));
+        Assert.Equal([0], game.PassedAttackers);
         Assert.Throws<InvalidOperationException>(() => game.PassAttack(0));
         Assert.Null(game.Defend(1, clubsSix, C(Suit.Clubs, Value.Seven)));
     }
