@@ -15,6 +15,7 @@ import {
   sortHand,
 } from "../lib/cards";
 import type { CardDto } from "../lib/cards";
+import ChatPanel from "../components/ChatPanel";
 import ConnectionDot from "../components/ConnectionDot";
 import PlayingCard from "../components/PlayingCard";
 import WaitingRoom from "../components/WaitingRoom";
@@ -490,6 +491,15 @@ export default function Durnius() {
             </div>
           )}
         </div>
+      )}
+
+      {(lobby !== null || game !== null) && !lobbyClosed && (
+        <ChatPanel
+          messages={session.chat}
+          error={session.chatError}
+          disabled={!session.connected || winner !== null}
+          onSend={session.sendChat}
+        />
       )}
     </>
   );

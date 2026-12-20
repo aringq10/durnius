@@ -24,6 +24,7 @@ public static class MultiplayerServiceExtensions
         services.AddSingleton<LobbyManager>();
         services.AddSingleton<MatchManager>();
         services.AddSingleton<MultiplayerCoordinator>();
+        services.AddSingleton<ChatManager>();
         services.AddSingleton(registry);
         services.AddSingleton<IEnumerable<LobbyInstanceConfig>>(lobbies);
         services.AddScoped<MatchHistoryRecorder>();

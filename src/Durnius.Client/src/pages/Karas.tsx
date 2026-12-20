@@ -8,6 +8,7 @@ import type {
   KarasRoundResultDto,
   LobbyStateDto,
 } from "../lib/protocol";
+import ChatPanel from "../components/ChatPanel";
 import ConnectionDot from "../components/ConnectionDot";
 import PlayingCard from "../components/PlayingCard";
 import WaitingRoom from "../components/WaitingRoom";
@@ -297,6 +298,15 @@ export default function Karas() {
           onDeckKey={handleDeckKey}
           onLeave={handleLeave}
           actionError={session.actionError}
+        />
+      )}
+
+      {(lobby !== null || match !== null) && !lobbyClosed && (
+        <ChatPanel
+          messages={session.chat}
+          error={session.chatError}
+          disabled={!session.connected || winner !== null}
+          onSend={session.sendChat}
         />
       )}
     </>

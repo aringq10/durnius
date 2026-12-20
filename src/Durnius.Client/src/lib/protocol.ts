@@ -31,6 +31,15 @@ export interface LobbyClosedDto {
   reason: string;
 }
 
+export interface ChatMessageDto {
+  username: string;
+  text: string;
+  sentAt: string;
+}
+
+export const CHAT_MAX_LENGTH = 200;
+const CHAT_HISTORY_LIMIT = 100;
+
 // --- Karas messages ---------------------------------------------------------
 
 /** MatchStarted payload; `you` is 1 or 2, matching player1/player2. */
@@ -196,6 +205,10 @@ export class GameClient {
     return this.connection.invoke("MakeMove", move);
   }
 
+  sendChat(text: string): Promise<void> {
+    return this.connection.invoke("SendChat", text);
+  }
+
   createPrivateLobby(gameType: string, capacity: number): Promise<{
     id: string;
     name: string;
@@ -248,9 +261,12 @@ export interface GameSession<TMove = unknown> {
   connected: boolean;
   error: string | null;
   actionError: string | null;
+  chat: ChatMessageDto[];
+  chatError: string | null;
   join: () => Promise<void>;
   leave: () => Promise<void>;
   move: (move: TMove) => Promise<void>;
+  sendChat: (text: string) => Promise<void>;
   /** Tears the connection down and starts over (after a fatal error). */
   retry: () => void;
 }
@@ -295,6 +311,8 @@ export function useGameSession<TStart, TRound, TMove = unknown>(
   );
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [chat, setChat] = useState<ChatMessageDto[]>([]);
+  const [chatError, setChatError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const clientRef = useRef<GameClient | null>(null);
   const handlersRef = useRef(handlers);
@@ -317,6 +335,8 @@ export function useGameSession<TStart, TRound, TMove = unknown>(
     setState(client.state);
     setError(null);
     setActionError(null);
+    setChat([]);
+    setChatError(null);
 
     function scheduleJoin(delay = 0) {
       if (joinTimer !== undefined) window.clearTimeout(joinTimer);
@@ -368,6 +388,13 @@ export function useGameSession<TStart, TRound, TMove = unknown>(
     });
     client.on<DurniusStandingDto[]>("MatchStandings", (standings) => {
       if (!cancelled) handlersRef.current.onMatchStandings?.(standings);
+    });
+    client.on<ChatMessageDto>("ChatMessage", (message) => {
+      if (cancelled) return;
+      setChat((previous) => [...previous, message].slice(-CHAT_HISTORY_LIMIT));
+    });
+    client.on<string>("ChatRejected", (reason) => {
+      if (!cancelled) setChatError(reason);
     });
 
     client.onReconnecting(() => {
@@ -441,11 +468,31 @@ export function useGameSession<TStart, TRound, TMove = unknown>(
     }
   }
 
+  async function sendChat(text: string) {
+    const client = clientRef.current;
+    if (!client) {
+      setChatError("Not connected.");
+      return;
+    }
+    setChatError(null);
+    try {
+      await client.sendChat(text);
+    } catch (err) {
+      if (isUnauthorizedError(err)) {
+        notifyUnauthorized();
+        return;
+      }
+      setChatError(errorMessage(err));
+    }
+  }
+
   return {
     state,
     connected: state === HubConnectionState.Connected,
     error,
     actionError,
+    chat,
+    chatError,
     join: () => {
       if (!lobbyId) {
         setActionError("No lobby selected.");
@@ -455,6 +502,7 @@ export function useGameSession<TStart, TRound, TMove = unknown>(
     },
     leave: () => invoke((client) => client.leave()),
     move: (move: TMove) => invoke((client) => client.move(move)),
+    sendChat,
     retry: () => setAttempt((value) => value + 1),
   };
 }
