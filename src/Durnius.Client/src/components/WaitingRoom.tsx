@@ -72,7 +72,7 @@ export default function WaitingRoom({
           </p>
           <p className="muted">
             {lobby.buyIn > 0
-              ? `Buy-in: ${lobby.buyIn} gold — the winner takes the whole pot. Leaving forfeits your entry.`
+              ? `Buy-in: ${lobby.buyIn} gold — the winner takes the whole pot. Leaving before the match starts refunds your buy-in.`
               : "Free lobby — no buy-in."}
           </p>
           {isPrivate && shareId && (

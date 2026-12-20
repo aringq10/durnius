@@ -11,11 +11,12 @@ public sealed record BuyInPayout(string WinnerUsername, int Amount);
 /// In-memory ownership of buy-in pots and paid entries.
 /// </summary>
 /// <remarks>
-/// A single lock guards both maps. An entry stays reserved for the lifetime of
-/// the lobby so a reconnect or a retried join cannot charge the same player
-/// twice; leaving a paid lobby never releases it because the gold stays in the
-/// pot ("winner takes all"). Only a cancelled lobby or a rejected join releases
-/// entries. Like lobbies and matches, this state is lost on restart.
+/// A single lock guards both maps. An entry stays reserved while the player is
+/// in the lobby so a reconnect or a retried join cannot charge them twice.
+/// Leaving during the lobby phase, a rejected join, or a cancelled lobby
+/// releases that player's entry; only entries still in the pot when the match
+/// starts are paid to the winner ("winner takes all"). Like lobbies and
+/// matches, this state is lost on restart.
 /// </remarks>
 public sealed class BuyInLedger
 {
@@ -52,7 +53,7 @@ public sealed class BuyInLedger
         }
     }
 
-    /// <summary>Returns the gold to refund for a cancelled join, if any.</summary>
+    /// <summary>Returns the gold to refund when a player leaves the lobby, if any.</summary>
     public int Release(Guid lobbyId, int userId)
     {
         lock (_gate)

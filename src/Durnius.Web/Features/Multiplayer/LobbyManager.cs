@@ -506,6 +506,7 @@ public sealed class LobbyManager
         lobby.Remove(session);
         session.Room = null;
         effects.RemoveFromGroup(session.ConnectionId, group);
+        effects.MemberLeft(session.ConnectionId, lobby.Id);
 
         if (lobby.IsDisposable && lobby.Members.Count == 0)
         {

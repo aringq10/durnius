@@ -93,6 +93,7 @@ public class LobbyHub(
         {
             await Apply(effects);
             await RefundClosedLobbyAsync(effects);
+            await RefundLeavingMemberAsync(session, effects);
         }
     }
 
@@ -179,6 +180,7 @@ public class LobbyHub(
             {
                 await Apply(effects);
                 await RefundClosedLobbyAsync(effects);
+                await RefundLeavingMemberAsync(session, effects);
             }
 
             _sessions.Remove(session);
@@ -197,6 +199,24 @@ public class LobbyHub(
         if (closed is not null)
         {
             await _buyIns.RefundAllAsync(closed.Payload.LobbyId);
+        }
+    }
+
+    private async Task RefundLeavingMemberAsync(Session session, CoordinationEffects effects)
+    {
+        if (session.UserId is not { } userId)
+        {
+            return;
+        }
+
+        var left = effects.Items
+            .OfType<MemberLeftLobbyEffect>()
+            .FirstOrDefault(effect => effect.ConnectionId == session.ConnectionId);
+
+        if (left is not null)
+        {
+            // A no-op when the whole lobby was already refunded (host left).
+            await _buyIns.RefundAsync(userId, left.LobbyId);
         }
     }
 

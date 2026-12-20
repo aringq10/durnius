@@ -18,6 +18,9 @@ public sealed record RecordMatchEffect(string Game, MatchResult Result, Guid? Lo
 
 public sealed record LobbyClosedEffect(string ConnectionId, LobbyClosedDto Payload) : CoordinationEffect;
 
+/// <summary>A member left while the lobby was still waiting for a match.</summary>
+public sealed record MemberLeftLobbyEffect(string ConnectionId, Guid LobbyId) : CoordinationEffect;
+
 public sealed class CoordinationEffects
 {
     private readonly List<CoordinationEffect> _items = [];
@@ -43,4 +46,7 @@ public sealed class CoordinationEffects
 
     public void LobbyClosed(string connectionId, Guid lobbyId, string reason) =>
         _items.Add(new LobbyClosedEffect(connectionId, new LobbyClosedDto(lobbyId, reason)));
+
+    public void MemberLeft(string connectionId, Guid lobbyId) =>
+        _items.Add(new MemberLeftLobbyEffect(connectionId, lobbyId));
 }
