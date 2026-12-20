@@ -9,7 +9,8 @@ public record LobbyState(
     int Capacity,
     int Count,
     IReadOnlyList<MatchPlayer> Players,
-    bool IsPrivate);
+    bool IsPrivate,
+    int BuyIn = 0);
 
 public record LobbyUpdateDto
 {
@@ -20,6 +21,7 @@ public record LobbyUpdateDto
     public int Count { get; init; }
     public IReadOnlyList<string> Players { get; init; }
     public bool IsPrivate { get; init; }
+    public int BuyIn { get; init; }
 
     public LobbyUpdateDto(LobbyState state)
     {
@@ -30,6 +32,7 @@ public record LobbyUpdateDto
         Count = state.Count;
         Players = state.Players.Select(player => player.Username).ToList();
         IsPrivate = state.IsPrivate;
+        BuyIn = state.BuyIn;
     }
 }
 
@@ -39,7 +42,8 @@ public record LobbyListDto(
     string GameType,
     int Capacity,
     int Count,
-    bool IsPrivate);
+    bool IsPrivate,
+    int BuyIn = 0);
 
 public sealed record LobbyInstanceConfig(
     Guid Id,
@@ -48,7 +52,8 @@ public sealed record LobbyInstanceConfig(
     int Capacity,
     bool IsPrivate,
     int? CreatedByUserId = null,
-    bool IsDisposable = false);
+    bool IsDisposable = false,
+    int BuyIn = 0);
 
 public sealed record CreatePrivateLobbyRequest(string GameType, int Capacity);
 
@@ -59,7 +64,8 @@ public sealed record PrivateLobbyDto(
     int Capacity,
     int Count,
     bool IsPrivate,
-    bool IsOwner);
+    bool IsOwner,
+    int BuyIn = 0);
 
 public sealed record LobbyClosedDto(Guid LobbyId, string Reason);
 
@@ -88,6 +94,9 @@ public sealed record JoinResult(string? Rejection, CoordinationEffects? Effects)
 /// </remarks>
 public sealed class LobbyManager
 {
+    /// <summary>Upper bound for a host-chosen buy-in, so a typo cannot drain an account.</summary>
+    public const int MaxBuyIn = 10_000;
+
     private readonly MatchRegistry _matchRegistry;
     private readonly MatchManager _matches;
     private readonly ConcurrentDictionary<Guid, LobbyRoom> _lobbies = new();
@@ -129,7 +138,8 @@ public sealed class LobbyManager
                 instance.Capacity,
                 instance.IsPrivate,
                 instance.CreatedByUserId,
-                instance.IsDisposable);
+                instance.IsDisposable,
+                instance.BuyIn);
         }
     }
 
@@ -172,7 +182,7 @@ public sealed class LobbyManager
                 Response? initialResponse = null;
                 if (startsMatch)
                 {
-                    (room, initialResponse) = _matches.Create(lobby.GameType, players);
+                    (room, initialResponse) = _matches.Create(lobby.GameType, players, lobby.Id);
                 }
 
                 lobby.Add(session);
@@ -229,7 +239,8 @@ public sealed class LobbyManager
                     lobby.GameType,
                     lobby.Capacity,
                     lobby.Members.Count,
-                    lobby.IsPrivate));
+                    lobby.IsPrivate,
+                    lobby.BuyIn));
             }
             finally
             {
@@ -265,7 +276,8 @@ public sealed class LobbyManager
                     lobby.Capacity,
                     lobby.Members.Count,
                     lobby.IsPrivate,
-                    IsOwner: true));
+                    IsOwner: true,
+                    BuyIn: lobby.BuyIn));
             }
             finally
             {
@@ -297,7 +309,8 @@ public sealed class LobbyManager
                 lobby.GameType,
                 lobby.Capacity,
                 lobby.Members.Count,
-                lobby.IsPrivate);
+                lobby.IsPrivate,
+                lobby.BuyIn);
         }
         finally
         {
@@ -305,8 +318,15 @@ public sealed class LobbyManager
         }
     }
 
-    public LobbyOperationResult<PrivateLobbyDto> CreatePrivate(int userId, string gameType, int capacity)
+    public LobbyOperationResult<PrivateLobbyDto> CreatePrivate(
+        int userId, string gameType, int capacity, int buyIn = 0)
     {
+        if (buyIn < 0 || buyIn > MaxBuyIn)
+        {
+            return LobbyOperationResult<PrivateLobbyDto>.Fail(
+                $"Buy-in must be between 0 and {MaxBuyIn} gold.", 400);
+        }
+
         if (string.IsNullOrWhiteSpace(gameType))
         {
             return LobbyOperationResult<PrivateLobbyDto>.Fail("Game type is required.", 400);
@@ -344,7 +364,8 @@ public sealed class LobbyManager
                 capacity,
                 isPrivate: true,
                 createdByUserId: userId,
-                isDisposable: true);
+                isDisposable: true,
+                buyIn);
 
             if (!_lobbies.TryAdd(id, lobby))
             {
@@ -358,7 +379,8 @@ public sealed class LobbyManager
                 capacity,
                 0,
                 true,
-                IsOwner: true));
+                IsOwner: true,
+                BuyIn: buyIn));
         }
     }
 

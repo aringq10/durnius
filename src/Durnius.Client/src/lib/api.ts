@@ -193,6 +193,8 @@ export interface LobbyDto {
   capacity: number;
   count: number;
   isPrivate: boolean;
+  /** Gold each player pays to enter; 0 for free lobbies. */
+  buyIn: number;
 }
 
 export function getLobbies(gameType?: string): Promise<LobbyDto[]> {

@@ -70,6 +70,11 @@ export default function WaitingRoom({
             {lobby.count}/{lobby.capacity} players — the match starts as soon
             as the table is full.
           </p>
+          <p className="muted">
+            {lobby.buyIn > 0
+              ? `Buy-in: ${lobby.buyIn} gold — the winner takes the whole pot. Leaving forfeits your entry.`
+              : "Free lobby — no buy-in."}
+          </p>
           {isPrivate && shareId && (
             <div className="share-row">
               <span className="muted">Private lobby ID:</span>

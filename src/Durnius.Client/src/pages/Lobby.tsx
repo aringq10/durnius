@@ -10,6 +10,8 @@ import { GameClient, isUnauthorizedError } from "../lib/protocol";
 const GUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+const MAX_BUY_IN = 10_000;
+
 function extractLobbyId(value: string): string | null {
   const trimmed = value.trim();
   if (!trimmed) return null;
@@ -57,6 +59,7 @@ export default function Lobby() {
   const [showCreate, setShowCreate] = useState(false);
   const [createGameType, setCreateGameType] = useState<"karas" | "durnius">("durnius");
   const [createCapacity, setCreateCapacity] = useState(2);
+  const [createBuyIn, setCreateBuyIn] = useState("0");
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
@@ -121,12 +124,22 @@ export default function Lobby() {
   }
 
   async function handleCreate() {
+    const buyIn = Number(createBuyIn);
+    if (!Number.isInteger(buyIn) || buyIn < 0 || buyIn > MAX_BUY_IN) {
+      setCreateError(`Buy-in must be a whole number between 0 and ${MAX_BUY_IN} gold.`);
+      return;
+    }
+
     setCreating(true);
     setCreateError(null);
     const client = new GameClient();
     try {
       await client.start();
-      const lobby = await client.createPrivateLobby(createGameType, createCapacity);
+      const lobby = await client.createPrivateLobby(
+        createGameType,
+        createCapacity,
+        buyIn
+      );
       navigate(gameRoute(lobby.gameType, lobby.id));
     } catch (err) {
       if (isUnauthorizedError(err)) {
@@ -178,7 +191,8 @@ export default function Lobby() {
                         <div className="lobby-row-main">
                           <strong>{lobby.name}</strong>
                           <span className="muted">
-                            {gameLabel(lobby.gameType)} · {lobby.count}/{lobby.capacity} players
+                            {gameLabel(lobby.gameType)} · {lobby.count}/{lobby.capacity} players ·{" "}
+                            {lobby.buyIn > 0 ? `${lobby.buyIn} gold buy-in` : "Free"}
                           </span>
                         </div>
                         <button
@@ -262,6 +276,18 @@ export default function Lobby() {
                   </option>
                 ))}
               </select>
+            </label>
+            <label className="field">
+              <span>Buy-in (gold, 0 = free)</span>
+              <input
+                className="input"
+                type="number"
+                min={0}
+                max={MAX_BUY_IN}
+                step={1}
+                value={createBuyIn}
+                onChange={(e) => setCreateBuyIn(e.target.value)}
+              />
             </label>
             <button type="button" className="btn btn-primary" onClick={() => void handleCreate()} disabled={creating}>
               {creating ? "Creating…" : "Create"}

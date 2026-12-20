@@ -195,6 +195,7 @@ public sealed class CoordinationTests
         var record = Effect<RecordMatchEffect>(ending);
         Assert.NotNull(record);
         Assert.Equal("duo", record.Game);
+        Assert.Equal(DuoLobbyId, record.LobbyId);
         Assert.Equal(["a", "b"], record.Result.Placements.Select(p => p.Player.Username));
         Assert.Equal([1, 2], record.Result.Placements.Select(p => p.Placement));
         Assert.Empty(matches.ActiveMatchIds);
@@ -238,6 +239,7 @@ public sealed class CoordinationTests
         var record = Effect<RecordMatchEffect>(effects);
         Assert.NotNull(record);
         Assert.Equal("duo", record.Game);
+        Assert.Equal(DuoLobbyId, record.LobbyId);
         Assert.Equal(["b", "a"], record.Result.Placements.Select(p => p.Player.Username));
         Assert.Equal([1, 2], record.Result.Placements.Select(p => p.Placement));
         Assert.Empty(matches.ActiveMatchIds);
@@ -498,6 +500,12 @@ public sealed class CoordinationTests
         Assert.True(created.Value.IsPrivate);
         Assert.True(created.Value.IsOwner);
         Assert.Equal(0, created.Value.Count);
+        Assert.Equal(0, created.Value.BuyIn);
+
+        var paid = lobby.CreatePrivate(43, "duo", 2, 25);
+        Assert.Equal(25, paid.Value!.BuyIn);
+        Assert.Equal(400, lobby.CreatePrivate(44, "duo", 2, 10_001).StatusCode);
+        Assert.Equal(400, lobby.CreatePrivate(44, "duo", 2, -1).StatusCode);
 
         var badType = lobby.CreatePrivate(42, "missing", 2);
         Assert.Equal(400, badType.StatusCode);
