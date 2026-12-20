@@ -19,7 +19,8 @@ public sealed class LobbyRoom(
     int capacity,
     bool isPrivate,
     int? createdByUserId = null,
-    bool isDisposable = false) : Room
+    bool isDisposable = false,
+    int buyIn = 0) : Room
 {
     private readonly List<Session> _members = [];
 
@@ -30,6 +31,8 @@ public sealed class LobbyRoom(
     public bool IsPrivate { get; } = isPrivate;
     public int? CreatedByUserId { get; } = createdByUserId;
     public bool IsDisposable { get; } = isDisposable;
+    /// <summary>Gold each member pays to enter. Zero for free lobbies.</summary>
+    public int BuyIn { get; } = buyIn;
 
     // Guarded by Gate.
     internal IReadOnlyList<Session> Members => _members;
@@ -48,7 +51,8 @@ public sealed class LobbyRoom(
             Capacity,
             _members.Count,
             _members.Select(m => new MatchPlayer(m.ConnectionId, m.Username)).ToList(),
-            IsPrivate);
+            IsPrivate,
+            BuyIn);
 }
 
 /// <summary>
@@ -61,14 +65,21 @@ public sealed class MatchRoom : Room
     public string Game { get; }
     public IMatch Match { get; }
     public IReadOnlyList<Session> Players { get; }
+    /// <summary>Lobby the buy-in pot belongs to, if any.</summary>
+    public Guid? LobbyId { get; }
 
     // Guarded by Gate.
     internal bool Finalized { get; set; }
 
-    internal MatchRoom(IMatch match, IEnumerable<Session> players, string game)
+    internal MatchRoom(
+        IMatch match,
+        IEnumerable<Session> players,
+        string game,
+        Guid? lobbyId = null)
     {
         Match = match;
         Players = players.ToList();
         Game = game;
+        LobbyId = lobbyId;
     }
 }

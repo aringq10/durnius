@@ -14,6 +14,8 @@ public class LobbyHub(
     MatchManager match,
     MultiplayerCoordinator coordinator,
     MatchHistoryRecorder matchHistory,
+    BuyInService buyIns,
+    BuyInLedger buyInLedger,
     ILogger<LobbyHub> logger) : Hub
 {
     private readonly SessionStore _sessions = sessions;
@@ -21,6 +23,8 @@ public class LobbyHub(
     private readonly MatchManager _match = match;
     private readonly MultiplayerCoordinator _coordinator = coordinator;
     private readonly MatchHistoryRecorder _matchHistory = matchHistory;
+    private readonly BuyInService _buyIns = buyIns;
+    private readonly BuyInLedger _buyInLedger = buyInLedger;
     private readonly ILogger<LobbyHub> _logger = logger;
 
     public override Task OnConnectedAsync()
@@ -39,10 +43,41 @@ public class LobbyHub(
             return;
         }
 
-        var result = await _lobby.JoinAsync(_sessions.Get(Context), id);
+        var session = _sessions.Get(Context);
+        var info = await _lobby.GetAsync(id);
+        var buyIn = info?.BuyIn ?? 0;
+        var charged = false;
+
+        if (buyIn > 0)
+        {
+            if (session.UserId is null)
+            {
+                await Clients.Caller.SendAsync(
+                    "JoinRejected", "Log in to join a lobby with a buy-in.");
+                return;
+            }
+
+            var charge = await _buyIns.ChargeAsync(session.UserId.Value, id, buyIn);
+            if (!charge.Success)
+            {
+                await Clients.Caller.SendAsync("JoinRejected", charge.Error ?? "Buy-in failed.");
+                return;
+            }
+
+            charged = charge.Charged;
+        }
+
+        var result = await _lobby.JoinAsync(session, id);
 
         if (result.Rejection is { } rejection)
         {
+            // Only the call that actually deducted gold may give it back: a
+            // concurrent retry from another tab is still a paid member.
+            if (charged && session.UserId is { } userId)
+            {
+                await _buyIns.RefundAsync(userId, id);
+            }
+
             await Clients.Caller.SendAsync("JoinRejected", rejection);
             return;
         }
@@ -52,14 +87,18 @@ public class LobbyHub(
 
     public async Task LeaveLobby()
     {
-        var effects = await _lobby.LeaveAsync(_sessions.Get(Context));
+        var session = _sessions.Get(Context);
+        var effects = await _lobby.LeaveAsync(session);
         if (effects is not null)
         {
             await Apply(effects);
+            await RefundClosedLobbyAsync(effects);
+            await RefundLeavingMemberAsync(session, effects);
         }
     }
 
-    public Task<PrivateLobbyDto?> CreatePrivateLobby(string gameType, int capacity)
+    public async Task<PrivateLobbyDto?> CreatePrivateLobby(
+        string gameType, int capacity, int buyIn = 0)
     {
         var session = _sessions.Get(Context);
         var userId = session.UserId;
@@ -68,13 +107,20 @@ public class LobbyHub(
             throw new HubException("Unauthorized.");
         }
 
-        var result = _lobby.CreatePrivate(userId.Value, gameType, capacity);
+        // Reject an unaffordable buy-in before the lobby exists; otherwise the
+        // failed join leaves an empty private lobby that blocks future creates.
+        if (!await _buyIns.HasEnoughGoldAsync(userId.Value, buyIn))
+        {
+            throw new HubException("Not enough gold for this lobby's buy-in.");
+        }
+
+        var result = _lobby.CreatePrivate(userId.Value, gameType, capacity, buyIn);
         if (result.Error is not null)
         {
             throw new HubException(result.Error);
         }
 
-        return Task.FromResult<PrivateLobbyDto?>(result.Value);
+        return result.Value;
     }
 
     public async Task CancelPrivateLobby(string lobbyId)
@@ -100,6 +146,7 @@ public class LobbyHub(
         if (result.Value is not null)
         {
             await Apply(result.Value);
+            await RefundClosedLobbyAsync(result.Value);
         }
     }
 
@@ -132,12 +179,45 @@ public class LobbyHub(
             if (effects is not null)
             {
                 await Apply(effects);
+                await RefundClosedLobbyAsync(effects);
+                await RefundLeavingMemberAsync(session, effects);
             }
 
             _sessions.Remove(session);
         }
 
         await base.OnDisconnectedAsync(exception);
+    }
+
+    private async Task RefundClosedLobbyAsync(CoordinationEffects effects)
+    {
+        var closed = effects.Items
+            .OfType<LobbyClosedEffect>()
+            .FirstOrDefault(effect =>
+                effect.Payload.Reason is "cancelled" or "host_left");
+
+        if (closed is not null)
+        {
+            await _buyIns.RefundAllAsync(closed.Payload.LobbyId);
+        }
+    }
+
+    private async Task RefundLeavingMemberAsync(Session session, CoordinationEffects effects)
+    {
+        if (session.UserId is not { } userId)
+        {
+            return;
+        }
+
+        var left = effects.Items
+            .OfType<MemberLeftLobbyEffect>()
+            .FirstOrDefault(effect => effect.ConnectionId == session.ConnectionId);
+
+        if (left is not null)
+        {
+            // A no-op when the whole lobby was already refunded (host left).
+            await _buyIns.RefundAsync(userId, left.LobbyId);
+        }
     }
 
     private async Task Apply(CoordinationEffects effects)
@@ -161,7 +241,12 @@ public class LobbyHub(
                         await SendResponse(response);
                         break;
                     case RecordMatchEffect record:
-                        await _matchHistory.RecordAsync(record.Game, record.Result.Placements);
+                        var winner = record.Result.Placements
+                            .FirstOrDefault(placement => placement.Placement == 1);
+                        var payout = _buyInLedger.Settle(
+                            record.LobbyId ?? Guid.Empty, winner?.Player.Username);
+                        await _matchHistory.RecordAsync(
+                            record.Game, record.Result.Placements, payout);
                         break;
                     case LobbyClosedEffect closed:
                         await Clients.Client(closed.ConnectionId).SendAsync("LobbyClosed", closed.Payload);

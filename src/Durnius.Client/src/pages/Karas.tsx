@@ -11,6 +11,7 @@ import type {
 import ConnectionDot from "../components/ConnectionDot";
 import PlayingCard from "../components/PlayingCard";
 import WaitingRoom from "../components/WaitingRoom";
+import { notifyGoldChanged } from "../lib/gold";
 
 /** How long the revealed top cards stay before a war starts, and the delay between war pairs. */
 const REVEAL_MS = 600;
@@ -74,9 +75,11 @@ export default function Karas() {
         setLobby(state);
         setJoinError(null);
         setLobbyClosed(null);
+        notifyGoldChanged();
       },
       onLobbyClosed: (payload) => {
         if (endedRef.current) return;
+        notifyGoldChanged();
         reset();
         setLobbyClosed(
           payload.reason === "cancelled"
@@ -122,6 +125,7 @@ export default function Karas() {
       onMatchEnded: (winnerIndex) => {
         endedRef.current = true;
         setWinner(winnerIndex);
+        notifyGoldChanged();
       },
       onReconnect: () => {
         if (endedRef.current) return false;

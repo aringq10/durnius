@@ -22,11 +22,12 @@ public sealed class MatchManager(MatchRegistry registry)
         _byConnection.TryGetValue(connectionId, out var room) ? room.Id : null;
 
     // Creates a room without publishing it: no session ownership or map writes.
-    internal (MatchRoom Room, Response Response) Create(string name, IReadOnlyList<Session> players)
+    internal (MatchRoom Room, Response Response) Create(
+        string name, IReadOnlyList<Session> players, Guid? lobbyId = null)
     {
         var options = new MatchOptions(players.Select(p => new MatchPlayer(p.ConnectionId, p.Username)).ToList());
         var (match, response) = _registry.Create(name, options);
-        return (new MatchRoom(match, players, name), response);
+        return (new MatchRoom(match, players, name, lobbyId), response);
     }
 
     // Caller holds the new room's gate and every player's session gate.
@@ -76,7 +77,7 @@ public sealed class MatchManager(MatchRegistry registry)
 
         if (result is not null)
         {
-            effects.RecordMatch(room.Game, result);
+            effects.RecordMatch(room.Game, result, room.LobbyId);
             await FinalizeAsync(room, caller, effects).ConfigureAwait(false);
         }
 
