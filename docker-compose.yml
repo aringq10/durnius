@@ -24,7 +24,7 @@ services:
       Jwt__Audience: ${JWT_AUDIENCE:?}
       Jwt__ExpiryMinutes: ${JWT_EXPIRY_MINUTES:?}
     ports:
-      - "${PORT:?}:8080"
+      - "127.0.0.1:${PORT:?}:8080"
     depends_on:
       postgres:
         condition: service_healthy
@@ -58,7 +58,7 @@ services:
       - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
     ports:
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"
     depends_on:
       - otel-collector
       - tempo
@@ -69,14 +69,14 @@ services:
       - ./observability/tempo/tempo.yaml:/etc/tempo.yaml:ro
       - tempo-data:/var/tempo
     ports:
-      - "3200:3200"
+      - "127.0.0.1:3200:3200"
     depends_on:
       - otel-collector
 
   grafana:
     image: grafana/grafana:latest
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     volumes:
       - grafana-data:/var/lib/grafana
       - ./observability/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
