@@ -463,6 +463,7 @@ public sealed class LobbyManager
             lobby.Remove(session);
             session.Room = null;
             effects.RemoveFromGroup(session.ConnectionId, group);
+            effects.LobbyClosed(session.ConnectionId, lobby.Id, "host_left");
 
             var others = lobby.Members
                 .Where(m => !ReferenceEquals(m, session))

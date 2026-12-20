@@ -608,9 +608,30 @@ public sealed class CoordinationTests
         var effects = await lobby.LeaveAsync(host);
 
         Assert.NotNull(effects);
-        Assert.Contains(effects!.Items.OfType<LobbyClosedEffect>(), e => e.ConnectionId == "guest-conn" && e.Payload.LobbyId == created.Id);
+        Assert.Contains(effects!.Items.OfType<LobbyClosedEffect>(), e => e.ConnectionId == "host-conn" && e.Payload.Reason == "host_left" && e.Payload.LobbyId == created.Id);
+        Assert.Contains(effects.Items.OfType<LobbyClosedEffect>(), e => e.ConnectionId == "guest-conn" && e.Payload.Reason == "host_left" && e.Payload.LobbyId == created.Id);
         Assert.Null(host.Room);
         Assert.Null(guest.Room);
+        Assert.Equal("Unknown lobby", (await lobby.JoinAsync(S("late"), created.Id)).Rejection);
+    }
+
+    [Fact]
+    public async Task HostLeavingDisposableLobbyAloneStillEmitsHostLeftClose()
+    {
+        var (lobby, _, _, _) = NewSystem();
+        var created = lobby.CreatePrivate(7, "duo", 2).Value!;
+        var host = new Session("host-conn", "host", 7);
+
+        Assert.Null((await lobby.JoinAsync(host, created.Id)).Rejection);
+
+        var effects = await lobby.LeaveAsync(host);
+
+        Assert.NotNull(effects);
+        Assert.Contains(effects!.Items.OfType<LobbyClosedEffect>(), e =>
+            e.ConnectionId == "host-conn" &&
+            e.Payload.Reason == "host_left" &&
+            e.Payload.LobbyId == created.Id);
+        Assert.Null(host.Room);
         Assert.Equal("Unknown lobby", (await lobby.JoinAsync(S("late"), created.Id)).Rejection);
     }
 
