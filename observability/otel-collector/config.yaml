@@ -11,8 +11,10 @@ exporters:
   prometheus:
     endpoint: 0.0.0.0:8889
 
-  debug:
-    verbosity: basic
+  otlp/tempo:
+    endpoint: tempo:4317
+    tls:
+      insecure: true
 
 service:
   pipelines:
@@ -22,4 +24,4 @@ service:
 
     traces:
       receivers: [otlp]
-      exporters: [debug]
+      exporters: [otlp/tempo]
