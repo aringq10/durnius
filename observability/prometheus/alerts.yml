@@ -1,0 +1,38 @@
+groups:
+  - name: durnius-http
+    interval: 30s
+    rules:
+      - alert: HighHttp5xxRate
+        expr: |
+          sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(http_server_request_duration_seconds_count[5m])), 0.001)
+          > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: High HTTP 5xx response rate
+          description: More than 5% of backend requests returned 5xx responses over the last 5 minutes.
+
+      - alert: HighHttpRequestLatency
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (rate(http_server_request_duration_seconds_bucket[5m]))
+          ) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: High backend request latency
+          description: The backend's p95 HTTP request latency has exceeded 1 second for 10 minutes.
+
+      - alert: OpenTelemetryCollectorScrapeMissing
+        expr: up{job="otel-collector"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: OpenTelemetry Collector is not being scraped
+          description: Prometheus has been unable to scrape the OpenTelemetry Collector for 2 minutes.

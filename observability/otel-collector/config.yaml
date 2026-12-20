@@ -11,7 +11,7 @@ exporters:
   prometheus:
     endpoint: 0.0.0.0:8889
 
-  otlp/tempo:
+  otlp_grpc/tempo:
     endpoint: tempo:4317
     tls:
       insecure: true
@@ -24,4 +24,4 @@ service:
 
     traces:
       receivers: [otlp]
-      exporters: [otlp/tempo]
+      exporters: [otlp_grpc/tempo]

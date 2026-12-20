@@ -28,6 +28,18 @@ Or use the bash script:
 ./dev up --build
 ```
 
+## Observability
+
+The production Compose stack sends backend metrics and traces through the
+OpenTelemetry Collector. Prometheus scrapes the Collector's metrics, and
+Grafana provisions the Durnius service overview dashboard automatically.
+
+- Grafana: <http://localhost:3000>
+- Prometheus metrics and alert status: <http://localhost:9090>
+
+The Prometheus rules alert on sustained high HTTP 5xx rates, high p95 request
+latency, and an unavailable Collector scrape target.
+
 ## Test coverage
 
 `./coverage` runs the tests with the Coverlet data collector and renders the

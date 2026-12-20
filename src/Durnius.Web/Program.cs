@@ -23,19 +23,6 @@ builder.Services
             .AddHttpClientInstrumentation()
             .AddRuntimeInstrumentation()
             .AddOtlpExporter();
-    });
-
-builder.Services
-    .AddOpenTelemetry()
-    .ConfigureResource(resource =>
-        resource.AddService("Durnius.Web"))
-    .WithMetrics(metrics =>
-    {
-        metrics
-            .AddAspNetCoreInstrumentation()
-            .AddHttpClientInstrumentation()
-            .AddRuntimeInstrumentation()
-            .AddOtlpExporter();
     })
     .WithTracing(tracing =>
     {
