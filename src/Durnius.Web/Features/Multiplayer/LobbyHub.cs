@@ -96,7 +96,7 @@ public class LobbyHub(
         }
     }
 
-    public Task<PrivateLobbyDto?> CreatePrivateLobby(
+    public async Task<PrivateLobbyDto?> CreatePrivateLobby(
         string gameType, int capacity, int buyIn = 0)
     {
         var session = _sessions.Get(Context);
@@ -106,13 +106,20 @@ public class LobbyHub(
             throw new HubException("Unauthorized.");
         }
 
+        // Reject an unaffordable buy-in before the lobby exists; otherwise the
+        // failed join leaves an empty private lobby that blocks future creates.
+        if (!await _buyIns.HasEnoughGoldAsync(userId.Value, buyIn))
+        {
+            throw new HubException("Not enough gold for this lobby's buy-in.");
+        }
+
         var result = _lobby.CreatePrivate(userId.Value, gameType, capacity, buyIn);
         if (result.Error is not null)
         {
             throw new HubException(result.Error);
         }
 
-        return Task.FromResult<PrivateLobbyDto?>(result.Value);
+        return result.Value;
     }
 
     public async Task CancelPrivateLobby(string lobbyId)

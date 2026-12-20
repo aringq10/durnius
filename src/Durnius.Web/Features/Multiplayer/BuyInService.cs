@@ -23,6 +23,14 @@ public sealed class BuyInService(AppDbContext db, BuyInLedger ledger)
     private readonly AppDbContext _db = db;
     private readonly BuyInLedger _ledger = ledger;
 
+    /// <summary>Checks whether the player can cover a buy-in before a lobby is created.</summary>
+    public Task<bool> HasEnoughGoldAsync(
+        int userId, int amount, CancellationToken cancellationToken = default) =>
+        amount <= 0
+            ? Task.FromResult(true)
+            : _db.Users.AnyAsync(
+                user => user.Id == userId && user.Gold >= amount, cancellationToken);
+
     /// <summary>
     /// Charges the player once for the lobby. A player whose entry is already
     /// reserved (reconnect, retried join) is a no-op success.
