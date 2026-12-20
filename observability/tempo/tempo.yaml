@@ -1,3 +1,4 @@
+stream_over_http_enabled: true
 
 server:
   http_listen_port: 3200
@@ -11,12 +12,16 @@ distributor:
         http:
           endpoint: 0.0.0.0:4318
 
-ingester:
+# Tempo 3.x vietoje ingester naudoja live_store
+live_store:
   max_block_duration: 5m
 
-compactor:
-  compaction:
-    block_retention: 24h
+# Naujas compaction valdymas
+backend_scheduler:
+  provider:
+    compaction:
+      compaction:
+        block_retention: 24h
 
 storage:
   trace:
