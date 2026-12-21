@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
-namespace Durnius.Web.Tests;
+namespace Durnius.Web.Tests.Features.Leaderboard;
 
 public class LeaderboardPayoutTests
 {

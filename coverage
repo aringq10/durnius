@@ -13,7 +13,8 @@ rm -rf "$results_dir"
 
 dotnet tool restore
 dotnet test Durnius.slnx \
-  --collect:"XPlat Code Coverage;Format=cobertura" \
+  --settings coverage.runsettings \
+  --collect:"XPlat Code Coverage" \
   --results-directory "$results_dir" \
   --nologo
 
