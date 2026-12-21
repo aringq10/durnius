@@ -24,6 +24,7 @@ export interface LobbyStateDto {
   count: number;
   players: string[];
   isPrivate: boolean;
+  buyIn: number;
 }
 
 export interface LobbyClosedDto {
@@ -221,8 +222,14 @@ export class GameClient {
     count: number;
     isPrivate: boolean;
     isOwner: boolean;
+    buyIn: number;
   }> {
-    return this.connection.invoke("CreatePrivateLobby", gameType, capacity, buyIn);
+    return this.connection.invoke(
+      "CreatePrivateLobby",
+      gameType,
+      capacity,
+      buyIn
+    );
   }
 
   cancelPrivateLobby(lobbyId: string): Promise<void> {
@@ -236,6 +243,7 @@ export class GameClient {
     capacity: number;
     count: number;
     isPrivate: boolean;
+    buyIn: number;
   } | null> {
     return this.connection.invoke("GetLobby", lobbyId);
   }

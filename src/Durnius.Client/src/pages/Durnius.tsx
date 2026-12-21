@@ -19,6 +19,7 @@ import ChatPanel from "../components/ChatPanel";
 import ConnectionDot from "../components/ConnectionDot";
 import PlayingCard from "../components/PlayingCard";
 import WaitingRoom from "../components/WaitingRoom";
+import { notifyGoldChanged } from "../lib/gold";
 
 const MAX_TABLE_CARDS = 6;
 
@@ -86,9 +87,11 @@ export default function Durnius() {
       setLobby(state);
       setNotice(null);
       setLobbyClosed(null);
+      notifyGoldChanged();
     },
     onLobbyClosed: (payload) => {
       if (endedRef.current) return;
+      notifyGoldChanged();
       reset();
       setLobbyClosed(
         payload.reason === "cancelled"
@@ -105,6 +108,7 @@ export default function Durnius() {
     onMatchEnded: (winnerIndex) => {
       endedRef.current = true;
       setWinner(winnerIndex);
+      notifyGoldChanged();
     },
     onMatchStandings: setStandings,
     onReconnect: () => {

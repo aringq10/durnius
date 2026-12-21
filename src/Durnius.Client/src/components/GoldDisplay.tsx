@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../auth/AuthContext";
 import { getCurrentAccount } from "../lib/api";
+import { subscribeToGold } from "../lib/gold";
 
 /** How often the balance is re-fetched while the player is signed in. */
 const REFRESH_MS = 60_000;
@@ -29,10 +30,12 @@ export default function GoldDisplay({ large = false }: { large?: boolean }) {
 
     load();
     const timer = window.setInterval(load, REFRESH_MS);
+    const unsubscribe = subscribeToGold(load);
 
     return () => {
       active = false;
       window.clearInterval(timer);
+      unsubscribe();
     };
   }, [token]);
 

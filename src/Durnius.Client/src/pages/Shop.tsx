@@ -10,6 +10,7 @@ import {
   unequipSkin,
 } from "../lib/api";
 import type { Skin } from "../lib/api";
+import { notifyGoldChanged } from "../lib/gold";
 import { setEquippedSkin } from "../lib/skins";
 
 /**
@@ -58,6 +59,7 @@ export default function Shop() {
         setGold((current) =>
           current === null ? current : Math.max(0, current - skin.price)
         );
+        notifyGoldChanged();
       } else if (action === "equip") {
         await equipSkin(skin.id);
         setSuccess(`${skin.name} is now active on your cards.`);

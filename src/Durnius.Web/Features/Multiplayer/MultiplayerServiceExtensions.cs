@@ -21,12 +21,14 @@ public static class MultiplayerServiceExtensions
         };
 
         services.AddSingleton<SessionStore>();
+        services.AddSingleton<BuyInLedger>();
         services.AddSingleton<LobbyManager>();
         services.AddSingleton<MatchManager>();
         services.AddSingleton<MultiplayerCoordinator>();
         services.AddSingleton<ChatManager>();
         services.AddSingleton(registry);
         services.AddSingleton<IEnumerable<LobbyInstanceConfig>>(lobbies);
+        services.AddScoped<BuyInService>();
         services.AddScoped<MatchHistoryRecorder>();
         services.AddSignalR();
 

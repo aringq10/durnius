@@ -1,6 +1,6 @@
 using Durnius.Web.Features.Multiplayer;
 
-namespace Durnius.Web.Tests;
+namespace Durnius.Web.Tests.Features.Multiplayer;
 
 public enum TestMatchMode
 {

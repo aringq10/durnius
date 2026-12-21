@@ -13,14 +13,23 @@ public class MatchHistoryRecorder(AppDbContext db, ILogger<MatchHistoryRecorder>
     private readonly AppDbContext _db = db;
     private readonly ILogger<MatchHistoryRecorder> _logger = logger;
 
-    public async Task RecordAsync(string game, IReadOnlyList<MatchPlacement> placements)
+    /// <summary>
+    /// Records the match and, when the lobby had a buy-in, pays the pot to the
+    /// winner in the same transaction so history and gold cannot disagree.
+    /// </summary>
+    public async Task RecordAsync(
+        string game,
+        IReadOnlyList<MatchPlacement> placements,
+        BuyInPayout? payout = null)
     {
         var usernames = placements
             .Select(placement => placement.Player.Username)
+            .Concat(payout is null ? [] : [payout.WinnerUsername])
             .Distinct()
             .ToArray();
 
         var users = await _db.Users
+            .AsNoTracking()
             .Where(user => usernames.Contains(user.Username))
             .ToDictionaryAsync(user => user.Username);
 
@@ -45,16 +54,42 @@ public class MatchHistoryRecorder(AppDbContext db, ILogger<MatchHistoryRecorder>
         if (participants.Count == 0)
         {
             _logger.LogWarning("Skipping {Game} match history: no known participants.", game);
-            return;
+            if (payout is null)
+            {
+                return;
+            }
         }
 
-        _db.MatchHistories.Add(new MatchHistory
+        await using var transaction = await _db.Database.BeginTransactionAsync();
+
+        if (payout is not null)
         {
-            GameType = game,
-            MatchDate = DateTime.UtcNow,
-            Participants = participants
-        });
+            if (users.TryGetValue(payout.WinnerUsername, out var winner))
+            {
+                await _db.Users
+                    .Where(user => user.Id == winner.Id)
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(
+                        user => user.Gold, user => user.Gold + payout.Amount));
+            }
+            else
+            {
+                _logger.LogWarning(
+                    "Cannot pay buy-in pot: winner {Username} was not found.",
+                    payout.WinnerUsername);
+            }
+        }
+
+        if (participants.Count > 0)
+        {
+            _db.MatchHistories.Add(new MatchHistory
+            {
+                GameType = game,
+                MatchDate = DateTime.UtcNow,
+                Participants = participants
+            });
+        }
 
         await _db.SaveChangesAsync();
+        await transaction.CommitAsync();
     }
 }
