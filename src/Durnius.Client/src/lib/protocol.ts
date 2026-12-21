@@ -209,7 +209,11 @@ export class GameClient {
     return this.connection.invoke("SendChat", text);
   }
 
-  createPrivateLobby(gameType: string, capacity: number): Promise<{
+  createPrivateLobby(
+    gameType: string,
+    capacity: number,
+    buyIn = 0
+  ): Promise<{
     id: string;
     name: string;
     gameType: string;
@@ -218,7 +222,7 @@ export class GameClient {
     isPrivate: boolean;
     isOwner: boolean;
   }> {
-    return this.connection.invoke("CreatePrivateLobby", gameType, capacity);
+    return this.connection.invoke("CreatePrivateLobby", gameType, capacity, buyIn);
   }
 
   cancelPrivateLobby(lobbyId: string): Promise<void> {
