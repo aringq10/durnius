@@ -13,6 +13,7 @@ public class LobbyHub(
     LobbyManager lobby,
     MatchManager match,
     MultiplayerCoordinator coordinator,
+    ChatManager chat,
     MatchHistoryRecorder matchHistory,
     BuyInService buyIns,
     BuyInLedger buyInLedger,
@@ -22,6 +23,7 @@ public class LobbyHub(
     private readonly LobbyManager _lobby = lobby;
     private readonly MatchManager _match = match;
     private readonly MultiplayerCoordinator _coordinator = coordinator;
+    private readonly ChatManager _chat = chat;
     private readonly MatchHistoryRecorder _matchHistory = matchHistory;
     private readonly BuyInService _buyIns = buyIns;
     private readonly BuyInLedger _buyInLedger = buyInLedger;
@@ -169,6 +171,24 @@ public class LobbyHub(
         }
     }
 
+    public async Task SendChat(string? text)
+    {
+        var result = await _chat.SendAsync(_sessions.Get(Context), text);
+        if (result is null)
+        {
+            await Clients.Caller.SendAsync("ChatRejected", "Join a lobby or match to chat");
+            return;
+        }
+
+        if (result.Rejection is { } rejection)
+        {
+            await Clients.Caller.SendAsync("ChatRejected", rejection);
+            return;
+        }
+
+        await Clients.Group(result.Group!).SendAsync("ChatMessage", result.Message);
+    }
+
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
         var session = _sessions.TryGet(Context.ConnectionId);
@@ -184,6 +204,7 @@ public class LobbyHub(
             }
 
             _sessions.Remove(session);
+            _chat.Forget(session.ConnectionId);
         }
 
         await base.OnDisconnectedAsync(exception);
