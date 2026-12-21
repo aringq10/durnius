@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
-namespace Durnius.Web.Tests;
+namespace Durnius.Web.Tests.Features.Multiplayer;
 
 public sealed class BuyInServiceTests
 {

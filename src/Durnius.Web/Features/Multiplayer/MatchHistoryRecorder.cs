@@ -24,6 +24,7 @@ public class MatchHistoryRecorder(AppDbContext db, ILogger<MatchHistoryRecorder>
     {
         var usernames = placements
             .Select(placement => placement.Player.Username)
+            .Concat(payout is null ? [] : [payout.WinnerUsername])
             .Distinct()
             .ToArray();
 

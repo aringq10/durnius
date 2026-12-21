@@ -3,7 +3,7 @@ using Durnius.Web.Features.Multiplayer;
 using Microsoft.AspNetCore.Mvc;
 using Xunit;
 
-namespace Durnius.Web.Tests;
+namespace Durnius.Web.Tests.Features.Multiplayer;
 
 [CollectionDefinition("Coordination", DisableParallelization = true)]
 public sealed class CoordinationCollection;

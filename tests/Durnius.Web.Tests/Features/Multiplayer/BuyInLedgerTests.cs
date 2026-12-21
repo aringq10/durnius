@@ -1,7 +1,7 @@
 using Durnius.Web.Features.Multiplayer;
 using Xunit;
 
-namespace Durnius.Web.Tests;
+namespace Durnius.Web.Tests.Features.Multiplayer;
 
 public sealed class BuyInLedgerTests
 {
