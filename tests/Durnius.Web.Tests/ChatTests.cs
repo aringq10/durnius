@@ -1,4 +1,5 @@
 using Durnius.Web.Features.Multiplayer;
+using Durnius.Web.Tests.Features.Multiplayer;
 using Xunit;
 
 namespace Durnius.Web.Tests;
